@@ -16,6 +16,7 @@ from run_quality_checks import (
     check_python_syntax,
     check_zero_emoji_compliance,
     check_verification_suites,
+    check_performance_budget,
 )
 
 
@@ -48,6 +49,11 @@ class TestRunQualityChecks(unittest.TestCase):
         """Verifies that the multi-script verification suite executes successfully."""
         passed, msg = check_verification_suites()
         self.assertTrue(passed, f"Verification suites failed: {msg}")
+
+    def test_check_performance_budget(self):
+        """Verifies that the performance budget runner completes successfully."""
+        passed, msg = check_performance_budget()
+        self.assertTrue(passed, f"Performance budget check failed: {msg}")
 
 
 if __name__ == "__main__":

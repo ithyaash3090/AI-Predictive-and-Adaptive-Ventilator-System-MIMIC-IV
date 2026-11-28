@@ -171,6 +171,26 @@ def check_unit_tests() -> Tuple[bool, str]:
     return True, f"Unit tests passed: {details}"
 
 
+def check_performance_budget() -> Tuple[bool, str]:
+    """Runs scripts/check_performance_budget.py to enforce safety and latency budgets."""
+    script_path = PROJECT_ROOT / "scripts" / "check_performance_budget.py"
+    if not script_path.exists():
+        return False, "scripts/check_performance_budget.py does not exist."
+
+    proc = subprocess.run(
+        [sys.executable, str(script_path)],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT
+    )
+
+    if proc.returncode != 0:
+        err_msg = proc.stdout + "\n" + proc.stderr
+        return False, f"check_performance_budget.py failed with code {proc.returncode}:\n{err_msg}"
+
+    return True, "All clinical safety, latency, model quality, and storage budgets passed."
+
+
 def run_all_quality_checks() -> bool:
     """Executes all quality checks and prints structured report."""
     print("=" * 70)
@@ -183,6 +203,7 @@ def run_all_quality_checks() -> bool:
         ("Zero-Emoji Policy Compliance", check_zero_emoji_compliance),
         ("System Verification Suites", check_verification_suites),
         ("Full Unit Test Suite", check_unit_tests),
+        ("Performance & Clinical Safety Budget", check_performance_budget),
     ]
 
     results = []
