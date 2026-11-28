@@ -115,6 +115,25 @@ python -m uvicorn src.web.app:app --host 127.0.0.1 --port 8000
 ```
 Open your browser to: **`http://127.0.0.1:8000`**
 
+### 6. Continuous Integration & Pre-PR Quality Checks
+Every Pull Request targeting `main` is gated by our 2-stage automated CI workflow:
+1. `CI / quality-checks`:
+   - Conventional Pull Request title validation (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`, `refactor:`)
+   - Zero-emoji technical compliance verification across all files
+   - Python syntax compilation check across all modules
+   - Clinical database paths and FastAPI server route verification
+   - Complete unit test suite execution (72 tests)
+2. `CI / performance-budget`:
+   - ARDSNet lung-protective safety envelope enforcement
+   - Controller decision latency floor (< 10 ms)
+   - Machine learning discriminative performance metric budget (AUROC >= 0.90, AUPRC >= 0.80)
+   - Data and artifact storage envelopes
+
+Run the pre-flight check suite locally before opening a pull request:
+```bash
+python scripts/run_quality_checks.py
+```
+
 ---
 
 ## Predictive Model Benchmarking Suite (Phase 2 - In Development)
