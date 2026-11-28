@@ -340,7 +340,7 @@ def save_markdown_report(results: dict, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     lines = [
-        "# 📊 Clinical Vital Signs Missingness & Sampling Frequency Report",
+        "# Clinical Vital Signs Missingness & Sampling Frequency Report",
         "",
         "> **Project:** AI-Predictive-and-Adaptive-Ventilator-System-MIMIC-IV  ",
         "> **Task:** Week 1 Task 1.7 (GitHub Issue #28)  ",

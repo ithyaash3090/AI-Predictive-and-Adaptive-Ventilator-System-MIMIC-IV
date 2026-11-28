@@ -1,4 +1,4 @@
-# 🩸 Arterial Blood Gas (ABG) Panel Validation Report
+# Arterial Blood Gas (ABG) Panel Validation Report
 
 > **Project:** AI-Predictive-and-Adaptive-Ventilator-System-MIMIC-IV  
 > **Task:** Week 1 Task 1.11 (GitHub Issue #37)  

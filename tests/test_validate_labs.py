@@ -91,7 +91,7 @@ class TestValidateLabs(unittest.TestCase):
             save_markdown_report(results, test_out)
             self.assertTrue(test_out.exists(), "Report file must exist")
             content = test_out.read_text(encoding="utf-8")
-            self.assertIn("# 🩸 Arterial Blood Gas (ABG) Panel Validation Report", content)
+            self.assertIn("# Arterial Blood Gas (ABG) Panel Validation Report", content)
             self.assertIn("50820", content)
             self.assertIn("50821", content)
         finally:

@@ -132,7 +132,7 @@ class TestEDADemographics(unittest.TestCase):
             md_content = generate_markdown_summary(
                 p_demo, a_demo, output_path=temp_out
             )
-            self.assertIn("# 📊 MIMIC-IV Clinical Database - Demographic Summary", md_content)
+            self.assertIn("# MIMIC-IV Clinical Database - Demographic Summary", md_content)
             self.assertIn("## 2. Gender Distribution", md_content)
             self.assertIn("## 3. Patient Age & Anchor Age Statistics", md_content)
             self.assertTrue(temp_out.is_file())

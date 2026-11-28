@@ -1,4 +1,4 @@
-# 📊 MIMIC-IV Clinical Database - Demographic Summary
+# MIMIC-IV Clinical Database - Demographic Summary
 
 > **Week 1 Task 1.1 Deliverable** | Assignee: `@bhashinimanju640-star`
 
@@ -44,11 +44,11 @@
 | PORTUGUESE | 7 | 2.55% |
 | UNABLE TO OBTAIN | 4 | 1.45% |
 | OTHER | 4 | 1.45% |
-| HISPANIC/LATINO - SALVADORAN | 3 | 1.09% |
-| WHITE - BRAZILIAN | 3 | 1.09% |
 | BLACK/CAPE VERDEAN | 3 | 1.09% |
-| WHITE - OTHER EUROPEAN | 2 | 0.73% |
+| WHITE - BRAZILIAN | 3 | 1.09% |
+| HISPANIC/LATINO - SALVADORAN | 3 | 1.09% |
 | HISPANIC OR LATINO | 2 | 0.73% |
+| WHITE - OTHER EUROPEAN | 2 | 0.73% |
 | PATIENT DECLINED TO ANSWER | 2 | 0.73% |
 | HISPANIC/LATINO - PUERTO RICAN | 1 | 0.36% |
 

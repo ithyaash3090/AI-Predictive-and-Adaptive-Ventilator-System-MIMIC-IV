@@ -198,7 +198,7 @@ class TestEDAComorbidities(unittest.TestCase):
         temp_out = PROJECT_ROOT / "outputs" / "test_comorbidity_summary.md"
         try:
             content = generate_markdown_summary(metrics, output_path=temp_out)
-            self.assertIn("# 📊 MIMIC-IV Clinical Database - Comorbidity Analysis Summary", content)
+            self.assertIn("# MIMIC-IV Clinical Database - Comorbidity Analysis Summary", content)
             self.assertIn("## 2. Clinical Risk Flag Prevalence", content)
             self.assertIn("## 4. Pairwise Comorbidity Co-Occurrence Matrix", content)
             self.assertTrue(temp_out.is_file())

@@ -63,9 +63,9 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 - **Ithyaash**: `[Task 1.8]` Audit clinical deterioration threshold labeling logic in `src/data/extractor.py` *(Completed: GitHub Issue #29 / PR #34)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 1.9]` Clinical comorbidity frequency analysis focusing on respiratory failure etiologies (`scripts/eda_comorbidities.py`) *(Active: GitHub Issue #35 — Deadline: 26 Nov 11:59 PM IST)*.
-- **Thiyaa**: `[Task 1.10]` Design clinical telemetry status badge tokens for hypoxemia stages in `src/web/static/styles.css` *(Active: GitHub Issue #36 — Deadline: 26 Nov 11:59 PM IST)*.
-- **Mithun**: `[Task 1.11]` Build laboratory blood gas panel validator for PaO2, PaCO2, and pH (`scripts/validate_labs.py`) *(Active: GitHub Issue #37 — Deadline: 26 Nov 11:59 PM IST)*.
+- **Manju**: `[Task 1.9]` Clinical comorbidity frequency analysis focusing on respiratory failure etiologies (`scripts/eda_comorbidities.py`) *(Completed: GitHub Issue #35 / PR #41)*.
+- **Thiyaa**: `[Task 1.10]` Design clinical telemetry status badge tokens for hypoxemia stages in `src/web/static/styles.css` *(Completed: GitHub Issue #36 / PR #42)*.
+- **Mithun**: `[Task 1.11]` Build laboratory blood gas panel validator for PaO2, PaCO2, and pH (`scripts/validate_labs.py`) *(Completed: GitHub Issue #37 / PR #40)*.
 - **Ithyaash**: `[Task 1.12]` Implement patient-level cross-validation splitter blueprint (`scripts/test_splitter.py`) *(Completed: GitHub Issue #38 / PR #39)*.
 
 ---

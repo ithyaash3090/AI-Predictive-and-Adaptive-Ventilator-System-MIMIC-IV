@@ -1,4 +1,4 @@
-# 📊 MIMIC-IV Clinical Database - Comorbidity Analysis Summary
+# MIMIC-IV Clinical Database - Comorbidity Analysis Summary
 
 > **Exploratory Comorbidity Analysis Deliverable** | MIMIC-IV Ventilator System
 

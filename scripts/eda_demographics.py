@@ -266,7 +266,7 @@ def generate_markdown_summary(
     Optionally writes to output_path if provided.
     """
     lines = []
-    lines.append("# 📊 MIMIC-IV Clinical Database - Demographic Summary")
+    lines.append("# MIMIC-IV Clinical Database - Demographic Summary")
     lines.append("")
     lines.append("> **Week 1 Task 1.1 Deliverable** | Assignee: `@bhashinimanju640-star`")
     lines.append("")

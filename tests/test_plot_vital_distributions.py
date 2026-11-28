@@ -105,8 +105,16 @@ class TestPlotVitalDistributions(unittest.TestCase):
             self.assertGreater(test_output.stat().st_size, 1000)  # > 1KB
             self.assertEqual(res_path, test_output)
         finally:
+            try:
+                import matplotlib.pyplot as plt
+                plt.close('all')
+            except Exception:
+                pass
             if test_output.is_file():
-                test_output.unlink()
+                try:
+                    test_output.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
     def test_pipeline_execution_on_cohort(self):
         """Verifies end-to-end pipeline execution and output artifact creation."""
@@ -121,8 +129,16 @@ class TestPlotVitalDistributions(unittest.TestCase):
             self.assertTrue(test_out.is_file())
             self.assertGreater(test_out.stat().st_size, 5000)
         finally:
+            try:
+                import matplotlib.pyplot as plt
+                plt.close('all')
+            except Exception:
+                pass
             if test_out.is_file():
-                test_out.unlink()
+                try:
+                    test_out.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

@@ -340,7 +340,7 @@ def save_markdown_report(results: Dict[str, Any], output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     lines = [
-        "# 🩸 Arterial Blood Gas (ABG) Panel Validation Report",
+        "# Arterial Blood Gas (ABG) Panel Validation Report",
         "",
         "> **Project:** AI-Predictive-and-Adaptive-Ventilator-System-MIMIC-IV  ",
         "> **Task:** Week 1 Task 1.11 (GitHub Issue #37)  ",

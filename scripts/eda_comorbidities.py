@@ -379,7 +379,7 @@ def generate_markdown_summary(
     Optionally writes to output_path.
     """
     lines = []
-    lines.append("# 📊 MIMIC-IV Clinical Database - Comorbidity Analysis Summary")
+    lines.append("# MIMIC-IV Clinical Database - Comorbidity Analysis Summary")
     lines.append("")
     lines.append("> **Exploratory Comorbidity Analysis Deliverable** | MIMIC-IV Ventilator System")
     lines.append("")

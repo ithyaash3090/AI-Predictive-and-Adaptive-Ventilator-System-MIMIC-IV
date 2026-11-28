@@ -60,7 +60,7 @@ async function loadPatients() {
     data.patients.forEach(p => {
       const opt = document.createElement("option");
       opt.value = p.stay_id;
-      const statusIcon = p.experienced_deterioration ? "⚠️ [HIGH RISK]" : "✅ [STABLE]";
+      const statusIcon = p.experienced_deterioration ? "[HIGH RISK]" : "[STABLE]";
       opt.innerText = `${statusIcon} Stay #${p.stay_id} | Subj #${p.subject_id} (${p.age}y, ${p.gender}) - ${p.primary_diagnoses} [Peak Risk: ${(p.max_risk * 100).toFixed(0)}%]`;
       select.appendChild(opt);
     });
