@@ -72,10 +72,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 2: Data Cleaning, Missing Audits & Interface Standards
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 2.1]` Compute correlation matrix across baseline clinical vitals (`scripts/plot_correlations.py`).
-- **Thiyaa**: `[Task 2.2]` Implement accessible dark-mode color palette tokens in `src/web/static/styles.css`.
-- **Mithun**: `[Task 2.3]` Build laboratory blood gas panel validator for pH, PaCO2, and PaO2 (`scripts/validate_labs.py`).
-- **Ithyaash**: `[Task 2.4]` Establish data preprocessing schema and validation contracts in `src/data/schemas.py`.
+- **Manju**: `[Task 2.1]` Compute correlation matrix across baseline clinical vitals (`scripts/plot_correlations.py`) *(Active: GitHub Issue #44 — Deadline: 1 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 2.2]` Implement accessible dark-mode color palette tokens in `src/web/static/styles.css` *(Active: GitHub Issue #45 — Deadline: 1 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 2.3]` Build physiological vital signs range and outlier filter (`scripts/filter_vital_outliers.py`) *(Active: GitHub Issue #46 — Deadline: 1 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 2.4]` Establish data preprocessing schema and validation contracts in `src/data/schemas.py` *(Active: GitHub Issue #47 — Deadline: 1 Dec 11:59 PM IST)*.
 
 #### Slot 2 (Days 3–4)
 - **Manju**: `[Task 2.5]` Generate boxplots for physiological parameters across ICU stay duration (`scripts/plot_vitals_boxplots.py`).
