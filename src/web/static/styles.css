@@ -522,13 +522,27 @@ body {
   margin-bottom: 1rem;
 }
 
+@media (max-width: 992px) {
+  .telemetry-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 576px) {
+  .telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .telemetry-tile {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 0.75rem;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
   transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
               background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
               box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1),
@@ -537,7 +551,7 @@ body {
 
 .telemetry-tile:hover {
   border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-card-hover);
   transform: translateY(-1px);
 }
 
@@ -545,25 +559,26 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
   margin-bottom: 0.35rem;
 }
 
 /* State indicator borders on telemetry tiles */
 .telemetry-tile.state-normal {
-  border-left: 3px solid var(--badge-normal-text);
+  border-left: 3px solid var(--status-normal);
 }
 
 .telemetry-tile.state-warning {
-  border-left: 3px solid var(--badge-warning-text);
+  border-left: 3px solid var(--status-warning);
 }
 
 .telemetry-tile.state-critical {
-  border-left: 3px solid var(--badge-critical-text);
+  border-left: 3px solid var(--status-critical);
   box-shadow: inset 0 0 12px var(--badge-critical-glow);
 }
 
 .telemetry-tile.state-supervised {
-  border-left: 3px solid var(--badge-supervised-text);
+  border-left: 3px solid var(--status-supervised);
 }
 
 .tile-label {
@@ -571,7 +586,6 @@ body {
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-bottom: 0.35rem;
 }
 
 .tile-value {
@@ -591,10 +605,15 @@ body {
   font-weight: 400;
 }
 
+.tile-footer {
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
 .tile-target {
   font-size: 0.7rem;
   color: var(--text-muted);
-  margin-top: 0.25rem;
+  display: block;
 }
 
 /* Adaptive Controller Recommendation Card */
