@@ -78,10 +78,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 - **Ithyaash**: `[Task 2.4]` Establish data preprocessing schema and validation contracts in `src/data/schemas.py` *(Completed: GitHub Issue #47 / PR #48)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 2.5]` Generate boxplots for physiological parameters across ICU stay duration (`scripts/plot_vitals_boxplots.py`).
-- **Thiyaa**: `[Task 2.6]` Design modular patient telemetry card layout in `src/web/templates/dashboard.html`.
-- **Mithun**: `[Task 2.7]` Build flow-sheet ventilator measurements cleaner (`scripts/clean_ventilator_data.py`).
-- **Ithyaash**: `[Task 2.8]` Refine hourly grid alignment algorithm in `src/data/extractor.py`.
+- **Manju**: `[Task 2.5]` Generate boxplots for physiological parameters across ICU stay duration (`scripts/plot_vitals_boxplots.py`) *(Active: GitHub Issue #52 — Deadline: 3 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 2.6]` Design modular patient telemetry card layout in `src/web/templates/dashboard.html` *(Active: GitHub Issue #55 — Deadline: 3 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 2.7]` Build flow-sheet ventilator measurements cleaner (`scripts/clean_ventilator_data.py`) *(Active: GitHub Issue #53 — Deadline: 3 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 2.8]` Refine hourly grid alignment algorithm in `src/data/extractor.py` *(Active: GitHub Issue #54 — Deadline: 3 Dec 11:59 PM IST)*.
 
 #### Slot 3 (Days 5–6)
 - **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`).
