@@ -84,10 +84,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 - **Ithyaash**: `[Task 2.8]` Refine hourly grid alignment algorithm in `src/data/extractor.py` *(Active: GitHub Issue #54 — Deadline: 3 Dec 11:59 PM IST)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`).
-- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`).
-- **Mithun**: `[Task 2.11]` Build missing value imputation benchmark comparing mean vs median vs forward-fill (`scripts/impute_benchmark.py`).
-- **Ithyaash**: `[Task 2.12]` Implement patient exclusion and quality control filters in `src/data/extractor.py`.
+- **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`) *(Active: GitHub Issue #56 — Deadline: 5 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`) *(Active: GitHub Issue #57 — Deadline: 5 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 2.11]` Build missing value imputation benchmark comparing mean vs median vs forward-fill (`scripts/impute_benchmark.py`) *(Active: GitHub Issue #58 — Deadline: 5 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 2.12]` Implement patient exclusion and quality control filters in `src/data/extractor.py` *(Active: GitHub Issue #59 — Deadline: 5 Dec 11:59 PM IST)*.
 
 ---
 
