@@ -155,28 +155,47 @@ class MimicIvExtractor:
         df_lab['item_name'] = df_lab['itemid'].map(LAB_ITEMS)
         return df_lab
 
-    def build_hourly_timeseries(self, cohort, df_chart, df_lab, df_diag):
+    @staticmethod
+    def _coalesce_columns(frame: pd.DataFrame, primary: str, secondary: str) -> pd.Series:
+        """Coalesces two optional columns cleanly onto the frame index."""
+        s1 = frame[primary] if primary in frame.columns else pd.Series(np.nan, index=frame.index, dtype=float)
+        s2 = frame[secondary] if secondary in frame.columns else pd.Series(np.nan, index=frame.index, dtype=float)
+        return s1.combine_first(s2).astype(float)
+
+    def build_hourly_timeseries(
+        self,
+        cohort: pd.DataFrame,
+        df_chart: pd.DataFrame,
+        df_lab: pd.DataFrame,
+        df_diag: pd.DataFrame,
+        max_stay_hours: int = 168,
+        ffill_limit: int = 6,
+        bfill_limit: int = 0,
+    ) -> pd.DataFrame:
         """
-        Resamples patient vitals, ventilator parameters, and labs onto hourly intervals.
-        Computes derived respiratory metrics (Driving Pressure, SF ratio, PF ratio, ROX Index).
+        Resamples patient vitals, ventilator parameters, and labs onto gapless hourly intervals.
+        Enforces strict causal forward-fill boundaries (configurable backfill guard) and
+        computes derived respiratory metrics (Driving Pressure, SF ratio, PF ratio, ROX Index).
         """
         logger.info("Resampling and constructing hourly aligned clinical timeseries...")
-        
+
         records = []
         for _, stay in cohort.iterrows():
             stay_id = stay['stay_id']
             subject_id = stay['subject_id']
             hadm_id = stay['hadm_id']
-            intime = stay['intime']
-            outtime = stay['outtime']
+            intime = pd.to_datetime(stay['intime'])
+            outtime = pd.to_datetime(stay['outtime'])
 
             # Patient charts
-            stay_chart = df_chart[df_chart['stay_id'] == stay_id]
+            if df_chart is not None and len(df_chart) > 0:
+                stay_chart = df_chart[df_chart['stay_id'] == stay_id].dropna(subset=['valuenum'])
+            else:
+                stay_chart = pd.DataFrame()
+
             if len(stay_chart) == 0:
                 continue
 
-            # Pivot chartevents to hourly
-            stay_chart = stay_chart.dropna(subset=['valuenum'])
             chart_pivot = stay_chart.pivot_table(
                 index='charttime',
                 columns='item_name',
@@ -185,11 +204,15 @@ class MimicIvExtractor:
             )
 
             # Labs for this patient during ICU window
-            stay_labs = df_lab[
-                (df_lab['subject_id'] == subject_id) & 
-                (df_lab['charttime'] >= intime - timedelta(hours=6)) & 
-                (df_lab['charttime'] <= outtime + timedelta(hours=2))
-            ]
+            if df_lab is not None and len(df_lab) > 0:
+                stay_labs = df_lab[
+                    (df_lab['subject_id'] == subject_id) &
+                    (df_lab['charttime'] >= intime - timedelta(hours=6)) &
+                    (df_lab['charttime'] <= outtime + timedelta(hours=2))
+                ].dropna(subset=['valuenum'])
+            else:
+                stay_labs = pd.DataFrame()
+
             if len(stay_labs) > 0:
                 lab_pivot = stay_labs.pivot_table(
                     index='charttime',
@@ -200,38 +223,33 @@ class MimicIvExtractor:
             else:
                 lab_pivot = pd.DataFrame()
 
-            # Combine chart and lab onto continuous hourly grid
+            # Combine chart and lab onto hourly bins (left-closed floor alignment)
             combined = pd.concat([chart_pivot, lab_pivot], axis=1)
-            hourly = combined.resample('1h').mean()
+            combined.index = pd.to_datetime(combined.index)
+            hourly_obs = combined.resample('1h').mean()
 
-            # Restrict to stay bounds with some margin
+            # Construct explicit continuous, gapless hourly grid for the ICU stay
             start_hr = intime.floor('h')
-            end_hr = min(outtime.ceil('h'), start_hr + timedelta(hours=168)) # max 7 days for demo
-            hourly = hourly[(hourly.index >= start_hr) & (hourly.index <= end_hr)]
-
-            if len(hourly) < 3: # require at least 3 hours of monitoring
+            end_hr = min(outtime.ceil('h'), start_hr + timedelta(hours=max_stay_hours))
+            if end_hr < start_hr:
                 continue
 
-            # Forward fill up to 4 hours for physiological signals, then backfill
-            hourly = hourly.ffill(limit=6).bfill(limit=2)
+            continuous_grid = pd.date_range(start=start_hr, end=end_hr, freq='1h', name='timestamp')
+            hourly = hourly_obs.reindex(continuous_grid)
 
-            # Consolidate duplicate/alternate columns
-            # MAP: coalesce arterial and non-invasive
-            map_val = hourly.get('map_art', pd.Series(index=hourly.index, dtype=float)).combine_first(
-                hourly.get('map_nbp', pd.Series(index=hourly.index, dtype=float))
-            )
-            # PEEP: coalesce set and total
-            peep_val = hourly.get('peep_set', pd.Series(index=hourly.index, dtype=float)).combine_first(
-                hourly.get('peep_total', pd.Series(index=hourly.index, dtype=float))
-            )
-            # Tidal Volume: coalesce observed and set
-            vt_val = hourly.get('tidal_volume_obs', pd.Series(index=hourly.index, dtype=float)).combine_first(
-                hourly.get('tidal_volume_set', pd.Series(index=hourly.index, dtype=float))
-            )
+            if len(hourly) < 3:  # require at least 3 hours of monitoring
+                continue
 
-            hourly['mean_arterial_pressure'] = map_val
-            hourly['peep'] = peep_val
-            hourly['tidal_volume'] = vt_val
+            # Strictly causal forward fill; optional bounded backfill only if explicitly enabled
+            if ffill_limit > 0:
+                hourly = hourly.ffill(limit=ffill_limit)
+            if bfill_limit > 0:
+                hourly = hourly.bfill(limit=bfill_limit)
+
+            # Consolidate duplicate/alternate physiological columns safely
+            hourly['mean_arterial_pressure'] = self._coalesce_columns(hourly, 'map_art', 'map_nbp')
+            hourly['peep'] = self._coalesce_columns(hourly, 'peep_set', 'peep_total')
+            hourly['tidal_volume'] = self._coalesce_columns(hourly, 'tidal_volume_obs', 'tidal_volume_set')
 
             # Derived clinical metrics
             # 1. Driving Pressure = Plateau Pressure - PEEP
@@ -259,7 +277,7 @@ class MimicIvExtractor:
                 hourly['rox_index'] = np.nan
 
             # 5. Ventilatory Ratio / Normalized Tidal Volume by PBW
-            pbw = stay['pbw_kg']
+            pbw = float(stay['pbw_kg'])
             hourly['vt_per_kg_pbw'] = hourly['tidal_volume'] / pbw
 
             # Attach metadata
@@ -271,16 +289,23 @@ class MimicIvExtractor:
             hourly['pbw_kg'] = pbw
             hourly['hour_from_intime'] = ((hourly.index - start_hr).total_seconds() / 3600).astype(int)
 
-            records.append(hourly.reset_index().rename(columns={'charttime': 'timestamp'}))
+            records.append(hourly.reset_index())
 
         if not records:
             raise ValueError("No valid patient timeseries extracted.")
 
         full_ts = pd.concat(records, ignore_index=True)
 
+        # Guarantee deterministic monotonic sort order per stay
+        full_ts = full_ts.sort_values(['stay_id', 'hour_from_intime']).reset_index(drop=True)
+
         # Merge comorbidities
-        full_ts = full_ts.merge(df_diag, on='hadm_id', how='left')
         comorb_cols = ['has_respiratory_failure', 'has_ards', 'has_pneumonia', 'has_copd', 'has_sepsis']
+        if df_diag is not None and len(df_diag) > 0:
+            full_ts = full_ts.merge(df_diag, on='hadm_id', how='left')
+        for col in comorb_cols:
+            if col not in full_ts.columns:
+                full_ts[col] = 0
         full_ts[comorb_cols] = full_ts[comorb_cols].fillna(0).astype(int)
 
         logger.info(f"Successfully constructed hourly timeseries: {len(full_ts)} hourly records across {full_ts['stay_id'].nunique()} ICU stays.")
