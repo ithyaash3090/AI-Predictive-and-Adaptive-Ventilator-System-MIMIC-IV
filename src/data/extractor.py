@@ -401,3 +401,191 @@ class MimicIvExtractor:
             'positive_prevalence': float(pos_count / total_rows) if total_rows > 0 else 0.0,
             'criteria_breakdown': flags,
         }
+
+    def apply_quality_control_filters(
+        self,
+        cohort: pd.DataFrame,
+        df_chart: pd.DataFrame = None,
+        min_age: int = 18,
+        min_los_hours: float = 4.0,
+        min_hourly_intervals: int = 3,
+        required_vitals: tuple = ("heart_rate", "spo2"),
+    ) -> tuple:
+        """
+        Applies sequential patient exclusion and data quality control (QC) filters
+        to the ICU cohort and returns (filtered_cohort, attrition_report).
+
+        Sequential attrition stages:
+        1. Adult inclusion gate: exclude anchor_age < min_age.
+        2. Minimum ICU length-of-stay (LOS) gate: exclude (outtime - intime) < min_los_hours.
+        3. Telemetry sufficiency gate (when df_chart is supplied):
+           - Exclude stays with zero recorded observations for any parameter in required_vitals.
+           - Exclude stays yielding fewer than min_hourly_intervals distinct hourly chart bins.
+        """
+        df_filtered = cohort.copy()
+        df_filtered['intime'] = pd.to_datetime(df_filtered['intime'])
+        df_filtered['outtime'] = pd.to_datetime(df_filtered['outtime'])
+
+        initial_stays = int(df_filtered['stay_id'].nunique()) if len(df_filtered) > 0 else 0
+        initial_patients = int(df_filtered['subject_id'].nunique()) if len(df_filtered) > 0 else 0
+
+        # Stage 1: Exclude pediatric / non-adult admissions
+        if 'anchor_age' in df_filtered.columns and len(df_filtered) > 0:
+            adult_mask = df_filtered['anchor_age'].fillna(-1) >= min_age
+            excluded_pediatric = int((~adult_mask).sum())
+            df_filtered = df_filtered[adult_mask].copy()
+        else:
+            excluded_pediatric = 0
+
+        # Stage 2: Exclude ultra-short ICU stays by LOS horizon
+        if len(df_filtered) > 0 and min_los_hours > 0:
+            los_hours = (df_filtered['outtime'] - df_filtered['intime']).dt.total_seconds() / 3600.0
+            los_mask = los_hours >= min_los_hours
+            excluded_short_los = int((~los_mask).sum())
+            df_filtered = df_filtered[los_mask].copy()
+        else:
+            excluded_short_los = 0
+
+        # Stage 3: Telemetry coverage & hourly monitoring span checks
+        excluded_missing_telemetry = 0
+        excluded_insufficient_hours = 0
+        missing_telemetry_breakdown = {vital: 0 for vital in required_vitals}
+
+        if df_chart is not None and len(df_filtered) > 0:
+            valid_chart = df_chart.dropna(subset=['valuenum']) if len(df_chart) > 0 else df_chart
+            if len(valid_chart) > 0:
+                valid_chart = valid_chart.copy()
+                valid_chart['chart_hour'] = pd.to_datetime(valid_chart['charttime']).dt.floor('h')
+
+            surviving_stay_ids = set(df_filtered['stay_id'].tolist())
+
+            # 3a. Required baseline telemetry presence
+            stays_missing_any = set()
+            for vital in required_vitals:
+                if len(valid_chart) > 0:
+                    stays_with_vital = set(
+                        valid_chart.loc[valid_chart['item_name'] == vital, 'stay_id'].unique()
+                    )
+                else:
+                    stays_with_vital = set()
+                missing_for_vital = surviving_stay_ids - stays_with_vital
+                missing_telemetry_breakdown[vital] = len(missing_for_vital)
+                stays_missing_any.update(missing_for_vital)
+
+            if stays_missing_any:
+                excluded_missing_telemetry = len(stays_missing_any)
+                df_filtered = df_filtered[~df_filtered['stay_id'].isin(stays_missing_any)].copy()
+
+            # 3b. Minimum distinct hourly monitoring intervals in chartevents
+            if len(df_filtered) > 0 and min_hourly_intervals > 0:
+                surviving_after_vitals = set(df_filtered['stay_id'].tolist())
+                if len(valid_chart) > 0:
+                    hourly_counts = (
+                        valid_chart[valid_chart['stay_id'].isin(surviving_after_vitals)]
+                        .groupby('stay_id')['chart_hour']
+                        .nunique()
+                        .to_dict()
+                    )
+                else:
+                    hourly_counts = {}
+
+                insufficient_stays = {
+                    sid for sid in surviving_after_vitals
+                    if hourly_counts.get(sid, 0) < min_hourly_intervals
+                }
+                if insufficient_stays:
+                    excluded_insufficient_hours = len(insufficient_stays)
+                    df_filtered = df_filtered[~df_filtered['stay_id'].isin(insufficient_stays)].copy()
+
+        final_stays = int(df_filtered['stay_id'].nunique()) if len(df_filtered) > 0 else 0
+        final_patients = int(df_filtered['subject_id'].nunique()) if len(df_filtered) > 0 else 0
+        total_excluded = initial_stays - final_stays
+
+        attrition_report = {
+            'initial_stays': initial_stays,
+            'initial_patients': initial_patients,
+            'excluded_pediatric_stays': excluded_pediatric,
+            'excluded_short_los_stays': excluded_short_los,
+            'excluded_missing_core_telemetry': excluded_missing_telemetry,
+            'excluded_insufficient_hourly_intervals': excluded_insufficient_hours,
+            'total_excluded_stays': total_excluded,
+            'final_stays': final_stays,
+            'final_patients': final_patients,
+            'retention_rate': float(final_stays / initial_stays) if initial_stays > 0 else 0.0,
+            'missing_telemetry_breakdown': missing_telemetry_breakdown,
+        }
+
+        self.last_attrition_report = attrition_report
+        logger.info(
+            "Cohort QC attrition: %d -> %d stays (%d patients); excluded pediatric=%d, "
+            "short_los=%d, missing_telemetry=%d, short_hourly_span=%d.",
+            initial_stays,
+            final_stays,
+            final_patients,
+            excluded_pediatric,
+            excluded_short_los,
+            excluded_missing_telemetry,
+            excluded_insufficient_hours,
+        )
+        return df_filtered.reset_index(drop=True), attrition_report
+
+    def extract_qc_filtered_timeseries(
+        self,
+        cohort: pd.DataFrame = None,
+        df_chart: pd.DataFrame = None,
+        df_lab: pd.DataFrame = None,
+        df_diag: pd.DataFrame = None,
+        lookahead_hours: int = 4,
+        min_age: int = 18,
+        min_los_hours: float = 4.0,
+        min_hourly_intervals: int = 3,
+        required_vitals: tuple = ("heart_rate", "spo2"),
+    ) -> tuple:
+        """
+        Executes end-to-end QC cohort filtering, hourly timeseries alignment via
+        build_hourly_timeseries, and forward respiratory deterioration labeling.
+        Returns (df_labeled, attrition_report).
+        """
+        if cohort is None:
+            cohort = self.load_cohort()
+        if df_diag is None:
+            df_diag = self.load_comorbidities()
+        if df_chart is None:
+            df_chart = self.extract_chartevents(cohort['stay_id'].unique())
+        if df_lab is None:
+            df_lab = self.extract_labevents(cohort['subject_id'].unique())
+        elif len(df_lab) == 0 and 'subject_id' not in df_lab.columns:
+            df_lab = pd.DataFrame(columns=['subject_id', 'hadm_id', 'charttime', 'item_name', 'valuenum'])
+
+        filtered_cohort, attrition_report = self.apply_quality_control_filters(
+            cohort=cohort,
+            df_chart=df_chart,
+            min_age=min_age,
+            min_los_hours=min_los_hours,
+            min_hourly_intervals=min_hourly_intervals,
+            required_vitals=required_vitals,
+        )
+
+        if len(filtered_cohort) == 0:
+            raise ValueError("All ICU stays were excluded by quality control filters.")
+
+        df_ts = self.build_hourly_timeseries(filtered_cohort, df_chart, df_lab, df_diag)
+
+        # Enforce post-alignment hourly count QC guard
+        stay_hour_counts = df_ts.groupby('stay_id')['hour_from_intime'].nunique()
+        valid_aligned_stays = stay_hour_counts[stay_hour_counts >= min_hourly_intervals].index
+        dropped_post_alignment = int(df_ts['stay_id'].nunique() - len(valid_aligned_stays))
+        if dropped_post_alignment > 0:
+            df_ts = df_ts[df_ts['stay_id'].isin(valid_aligned_stays)].copy()
+            attrition_report['excluded_insufficient_hourly_intervals'] += dropped_post_alignment
+            attrition_report['total_excluded_stays'] += dropped_post_alignment
+            attrition_report['final_stays'] = int(df_ts['stay_id'].nunique())
+            attrition_report['final_patients'] = int(df_ts['subject_id'].nunique())
+
+        for col in ('ph', 'paco2', 'pao2', 'lactate'):
+            if col not in df_ts.columns:
+                df_ts[col] = np.nan
+
+        df_labeled = self.label_respiratory_deterioration(df_ts, lookahead_hours=lookahead_hours)
+        self.last_attrition_report = attrition_report
+        return df_labeled, attrition_report
