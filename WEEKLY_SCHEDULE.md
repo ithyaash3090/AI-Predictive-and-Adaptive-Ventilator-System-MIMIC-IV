@@ -72,22 +72,22 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 2: Data Cleaning, Missing Audits & Interface Standards
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 2.1]` Compute correlation matrix across baseline clinical vitals (`scripts/plot_correlations.py`) *(Active: GitHub Issue #44 — Deadline: 1 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 2.1]` Compute correlation matrix across baseline clinical vitals (`scripts/plot_correlations.py`) *(Completed: GitHub Issue #44 / PR #51)*.
 - **Thiyaa**: `[Task 2.2]` Implement accessible dark-mode color palette tokens in `src/web/static/styles.css` *(Completed: GitHub Issue #45 / PR #49)*.
-- **Mithun**: `[Task 2.3]` Build physiological vital signs range and outlier filter (`scripts/filter_vital_outliers.py`) *(Active: GitHub Issue #46 — Deadline: 1 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 2.3]` Build physiological vital signs range and outlier filter (`scripts/filter_vital_outliers.py`) *(Completed: GitHub Issue #46 / PR #50)*.
 - **Ithyaash**: `[Task 2.4]` Establish data preprocessing schema and validation contracts in `src/data/schemas.py` *(Completed: GitHub Issue #47 / PR #48)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 2.5]` Generate boxplots for physiological parameters across ICU stay duration (`scripts/plot_vitals_boxplots.py`) *(Active: GitHub Issue #52 — Deadline: 3 Dec 11:59 PM IST)*.
-- **Thiyaa**: `[Task 2.6]` Design modular patient telemetry card layout in `src/web/templates/dashboard.html` *(Active: GitHub Issue #55 — Deadline: 3 Dec 11:59 PM IST)*.
-- **Mithun**: `[Task 2.7]` Build flow-sheet ventilator measurements cleaner (`scripts/clean_ventilator_data.py`) *(Active: GitHub Issue #53 — Deadline: 3 Dec 11:59 PM IST)*.
-- **Ithyaash**: `[Task 2.8]` Refine hourly grid alignment algorithm in `src/data/extractor.py` *(Active: GitHub Issue #54 — Deadline: 3 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 2.5]` Generate boxplots for physiological parameters across ICU stay duration (`scripts/plot_vitals_boxplots.py`) *(Completed: GitHub Issue #52 / PR #66)*.
+- **Thiyaa**: `[Task 2.6]` Design modular patient telemetry card layout in `src/web/templates/dashboard.html` *(Completed: GitHub Issue #55 / PR #64)*.
+- **Mithun**: `[Task 2.7]` Build flow-sheet ventilator measurements cleaner (`scripts/clean_ventilator_data.py`) *(Completed: GitHub Issue #53 / PR #61)*.
+- **Ithyaash**: `[Task 2.8]` Refine hourly grid alignment algorithm in `src/data/extractor.py` *(Completed: GitHub Issue #54 / PR #60)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`) *(Active: GitHub Issue #56 — Deadline: 5 Dec 11:59 PM IST)*.
-- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`) *(Active: GitHub Issue #57 — Deadline: 5 Dec 11:59 PM IST)*.
-- **Mithun**: `[Task 2.11]` Build missing value imputation benchmark comparing mean vs median vs forward-fill (`scripts/impute_benchmark.py`) *(Active: GitHub Issue #58 — Deadline: 5 Dec 11:59 PM IST)*.
-- **Ithyaash**: `[Task 2.12]` Implement patient exclusion and quality control filters in `src/data/extractor.py` *(Active: GitHub Issue #59 — Deadline: 5 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`) *(Completed: GitHub Issue #56 / PR #67)*.
+- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`) *(Active: GitHub Issue #57 / PR #65 — Awaiting merge conflict resolution in `styles.css`)*.
+- **Mithun**: `[Task 2.11]` Build missing value imputation benchmark comparing mean vs median vs forward-fill (`scripts/impute_benchmark.py`) *(Completed: GitHub Issue #58 / PR #63)*.
+- **Ithyaash**: `[Task 2.12]` Implement patient exclusion and quality control filters in `src/data/extractor.py` *(Completed: GitHub Issue #59 / PR #62)*.
 
 ---
 
