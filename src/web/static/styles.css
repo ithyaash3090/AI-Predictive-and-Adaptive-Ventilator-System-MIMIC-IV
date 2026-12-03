@@ -52,6 +52,12 @@
   --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
   --font-heading: 'Outfit', 'Inter', sans-serif;
+
+  /* Transition & Motion Tokens */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --border-hover: rgba(255, 255, 255, 0.18);
+  --elevation-hover-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.45), 0 0 16px rgba(0, 242, 254, 0.08);
 }
 
 * {
@@ -153,7 +159,7 @@ body {
 
 .nav-tab-btn {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-secondary);
   padding: 0.5rem 1.1rem;
   border-radius: 8px;
@@ -161,7 +167,11 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color var(--transition-fast),
+              background-color var(--transition-fast),
+              border-color var(--transition-fast),
+              box-shadow var(--transition-fast),
+              transform var(--transition-fast);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -169,7 +179,12 @@ body {
 
 .nav-tab-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-1px);
+}
+
+.nav-tab-btn:active {
+  transform: translateY(0) scale(0.98);
 }
 
 .nav-tab-btn.active {
@@ -233,11 +248,15 @@ body {
   border-radius: 14px;
   padding: 1.25rem;
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  transition: border-color 0.2s ease;
+  transition: border-color var(--transition-normal),
+              box-shadow var(--transition-normal),
+              transform var(--transition-normal);
 }
 
 .glass-card:hover {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: var(--border-hover);
+  box-shadow: var(--elevation-hover-shadow);
+  transform: translateY(-2px);
 }
 
 .card-header {
@@ -543,16 +562,17 @@ body {
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-              background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-              box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.2s ease;
+  transition: border-color var(--transition-normal),
+              background-color var(--transition-normal),
+              box-shadow var(--transition-normal),
+              transform var(--transition-fast);
 }
 
 .telemetry-tile:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: var(--border-hover);
   background: var(--bg-card-hover);
-  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 12px rgba(0, 242, 254, 0.08);
+  transform: translateY(-2px);
 }
 
 .tile-header {
@@ -721,7 +741,9 @@ body {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: filter var(--transition-fast),
+              box-shadow var(--transition-fast),
+              transform var(--transition-fast);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -729,8 +751,14 @@ body {
 }
 
 .btn-primary:hover {
-  filter: brightness(1.15);
-  box-shadow: 0 0 15px rgba(37, 99, 235, 0.4);
+  filter: brightness(1.12);
+  box-shadow: 0 0 16px rgba(37, 99, 235, 0.45);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active {
+  transform: translateY(0) scale(0.98);
+  filter: brightness(0.95);
 }
 
 .btn-secondary {
@@ -743,12 +771,22 @@ body {
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color var(--transition-fast),
+              border-color var(--transition-fast),
+              box-shadow var(--transition-fast),
+              transform var(--transition-fast);
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: var(--border-hover);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-secondary:active {
+  transform: translateY(0) scale(0.98);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .btn-danger {
@@ -761,12 +799,21 @@ body {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color var(--transition-fast),
+              border-color var(--transition-fast),
+              box-shadow var(--transition-fast),
+              transform var(--transition-fast);
 }
 
 .btn-danger:hover {
   background: rgba(239, 68, 68, 0.25);
-  border-color: rgba(239, 68, 68, 0.5);
+  border-color: rgba(239, 68, 68, 0.55);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.3);
+  transform: translateY(-1px);
+}
+
+.btn-danger:active {
+  transform: translateY(0) scale(0.98);
 }
 
 /* Charts Containers */
@@ -926,4 +973,37 @@ body {
 .toast-notification.show {
   transform: translateY(0);
   opacity: 1;
+}
+
+/* Reduced Motion Accessibility Compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .glass-card:hover,
+  .telemetry-tile:hover,
+  .nav-tab-btn:hover,
+  .nav-tab-btn:active,
+  .btn-primary:hover,
+  .btn-primary:active,
+  .btn-secondary:hover,
+  .btn-secondary:active,
+  .btn-danger:hover,
+  .btn-danger:active,
+  .badge:hover {
+    transform: none !important;
+  }
+
+  .pulse-indicator,
+  .badge-warning,
+  .badge-critical,
+  .badge-crimson {
+    animation: none !important;
+  }
 }
