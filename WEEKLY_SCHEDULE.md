@@ -85,7 +85,7 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 #### Slot 3 (Days 5–6)
 - **Manju**: `[Task 2.9]` Create cohort summary table generator formatted in markdown (`scripts/generate_cohort_table.py`) *(Completed: GitHub Issue #56 / PR #67)*.
-- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`) *(Active: GitHub Issue #57 / PR #65 — Awaiting merge conflict resolution in `styles.css`)*.
+- **Thiyaa**: `[Task 2.10]` Add interactive hover animations and micro-transitions for UI cards (`styles.css`) *(Completed: GitHub Issue #57 / PR #65)*.
 - **Mithun**: `[Task 2.11]` Build missing value imputation benchmark comparing mean vs median vs forward-fill (`scripts/impute_benchmark.py`) *(Completed: GitHub Issue #58 / PR #63)*.
 - **Ithyaash**: `[Task 2.12]` Implement patient exclusion and quality control filters in `src/data/extractor.py` *(Completed: GitHub Issue #59 / PR #62)*.
 
@@ -93,10 +93,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 3: Cohort Finalization & Pipeline Hardening
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 3.1]` Generate paired scatter plots for PaO2/FiO2 vs SpO2/FiO2 indices (`scripts/plot_oxygenation_ratios.py`).
-- **Thiyaa**: `[Task 3.2]` Setup client-side state container for real-time telemetry updates in `src/web/static/dashboard.js`.
-- **Mithun**: `[Task 3.3]` Script automated cohort consistency check between raw tables and processed CSV (`scripts/verify_cohort_integrity.py`).
-- **Ithyaash**: `[Task 3.4]` Implement end-to-end dataset build orchestrator in `scripts/build_dataset.py`.
+- **Manju**: `[Task 3.1]` Generate paired scatter plots for PaO2/FiO2 vs SpO2/FiO2 indices (`scripts/plot_oxygenation_ratios.py`) *(Active: GitHub Issue #68 — Deadline: 6 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 3.2]` Setup client-side state container for real-time telemetry updates in `src/web/static/dashboard.js` *(Active: GitHub Issue #69 — Deadline: 6 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 3.3]` Script automated cohort consistency check between raw tables and processed CSV (`scripts/verify_cohort_integrity.py`) *(Active: GitHub Issue #70 — Deadline: 6 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 3.4]` Implement end-to-end dataset build orchestrator in `scripts/build_dataset.py` *(Active: GitHub Issue #71 — Deadline: 6 Dec 11:59 PM IST)*.
 
 #### Slot 2 (Days 3–4)
 - **Manju**: `[Task 3.5]` Calculate deterioration event frequency by hour of ICU admission (`scripts/plot_deterioration_timeline.py`).
