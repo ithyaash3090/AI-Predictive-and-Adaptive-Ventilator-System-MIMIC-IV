@@ -99,10 +99,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 - **Ithyaash**: `[Task 3.4]` Implement end-to-end dataset build orchestrator in `scripts/build_dataset.py` *(Active: GitHub Issue #71 — Deadline: 6 Dec 11:59 PM IST)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 3.5]` Calculate deterioration event frequency by hour of ICU admission (`scripts/plot_deterioration_timeline.py`).
-- **Thiyaa**: `[Task 3.6]` Build telemetry threshold warning toast notification component (`dashboard.js`, `styles.css`).
-- **Mithun**: `[Task 3.7]` Validate driving pressure calculations ($P_{\text{plat}} - \text{PEEP}$) across all ventilator records (`scripts/validate_driving_pressure.py`).
-- **Ithyaash**: `[Task 3.8]` Build reproducible cohort caching and versioning manager in `src/data/dataset_manager.py`.
+- **Manju**: `[Task 3.5]` Calculate deterioration event frequency by hour of ICU admission (`scripts/plot_deterioration_timeline.py`) *(Active: GitHub Issue #72 — Deadline: 8 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 3.6]` Build telemetry threshold warning toast notification component (`dashboard.js`, `styles.css`) *(Active: GitHub Issue #73 — Deadline: 8 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 3.7]` Validate driving pressure calculations ($P_{\text{plat}} - \text{PEEP}$) across all ventilator records (`scripts/validate_driving_pressure.py`) *(Active: GitHub Issue #74 — Deadline: 8 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 3.8]` Build reproducible cohort caching and versioning manager in `src/data/dataset_manager.py` *(Active: GitHub Issue #75 — Deadline: 8 Dec 11:59 PM IST)*.
 
 #### Slot 3 (Days 5–6)
 - **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md`.
