@@ -105,10 +105,10 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 - **Ithyaash**: `[Task 3.8]` Build reproducible cohort caching and versioning manager in `src/data/dataset_manager.py` *(Active: GitHub Issue #75 — Deadline: 8 Dec 11:59 PM IST)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md`.
-- **Thiyaa**: `[Task 3.10]` Conduct cross-browser UI verification (Chrome, Edge, Firefox).
-- **Mithun**: `[Task 3.11]` Create CLI argument parser for dataset extraction parameters (`scripts/build_dataset.py`).
-- **Ithyaash**: `[Task 3.12]` Phase 1 final review, integration test execution, and tag `v0.1-phase1-complete`.
+- **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md` *(Active: GitHub Issue #78 — Deadline: 10 Dec 11:59 PM IST)*.
+- **Thiyaa**: `[Task 3.10]` Conduct cross-browser UI verification (Chrome, Edge, Firefox) *(Active: GitHub Issue #79 — Deadline: 10 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 3.11]` Create CLI argument parser for dataset extraction parameters (`scripts/build_dataset.py`) *(Active: GitHub Issue #80 — Deadline: 10 Dec 11:59 PM IST)*.
+- **Ithyaash**: `[Task 3.12]` Phase 1 final review, integration test execution, and tag `v0.1-phase1-complete` *(Active: GitHub Issue #81 — Deadline: 10 Dec 11:59 PM IST)*.
 
 ---
 
