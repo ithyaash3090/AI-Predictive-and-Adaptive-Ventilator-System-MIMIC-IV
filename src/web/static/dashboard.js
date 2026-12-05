@@ -3,21 +3,109 @@
  * Interactive Clinical Telemetry & Dashboard Logic
  */
 
-let currentStayId = null;
-let currentPatientData = null;
-let timeseriesChart = null;
-let rocChart = null;
-let simSpo2Chart = null;
-let simDpChart = null;
-let autonomousMode = false;
+const INITIAL_DASHBOARD_STATE = {
+  currentStayId: null,
+  currentPatientData: null,
+  activeTab: "monitor",
+  autonomousMode: false,
+  isLoadingPatient: false,
+  lastUpdatedAt: null,
+  charts: {
+    timeseriesChart: null,
+    rocChart: null,
+    simSpo2Chart: null,
+    simDpChart: null,
+  },
+};
+
+/**
+ * Centralized, observable client-side state container for real-time telemetry,
+ * active patient stay selection, chart instances, and clinician supervision flags.
+ */
+function createTelemetryStore(initialState = INITIAL_DASHBOARD_STATE) {
+  let state = {
+    ...initialState,
+    charts: { ...(initialState.charts || {}) },
+  };
+  const listeners = new Set();
+
+  function getState() {
+    return Object.freeze({
+      ...state,
+      charts: Object.freeze({ ...state.charts }),
+    });
+  }
+
+  function setState(partialUpdate) {
+    if (!partialUpdate || typeof partialUpdate !== "object") {
+      return getState();
+    }
+    const prevState = getState();
+    const nextCharts = partialUpdate.charts
+      ? { ...state.charts, ...partialUpdate.charts }
+      : { ...state.charts };
+
+    state = {
+      ...state,
+      ...partialUpdate,
+      charts: nextCharts,
+    };
+
+    const nextState = getState();
+    listeners.forEach(listener => {
+      try {
+        listener(nextState, prevState);
+      } catch (err) {
+        console.error("TelemetryStore subscriber error:", err);
+      }
+    });
+    return nextState;
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== "function") {
+      throw new TypeError("TelemetryStore.subscribe expects a function listener.");
+    }
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  function resetPatientState() {
+    const activeChart = state.charts && state.charts.timeseriesChart;
+    if (activeChart && typeof activeChart.destroy === "function") {
+      activeChart.destroy();
+    }
+    return setState({
+      currentStayId: null,
+      currentPatientData: null,
+      isLoadingPatient: false,
+      lastUpdatedAt: null,
+      charts: { timeseriesChart: null },
+    });
+  }
+
+  return {
+    getState,
+    setState,
+    subscribe,
+    resetPatientState,
+  };
+}
+
+const TelemetryStore = {
+  create: createTelemetryStore,
+};
+const dashboardState = createTelemetryStore(INITIAL_DASHBOARD_STATE);
 
 // Initialize on page load
-document.addEventListener("DOMContentLoaded", () => {
-  initLiveClock();
-  loadPatients();
-  loadBenchmarks();
-  loadSimulation();
-});
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", () => {
+    initLiveClock();
+    loadPatients();
+    loadBenchmarks();
+    loadSimulation();
+  });
+}
 
 function initLiveClock() {
   const clockEl = document.getElementById("live-clock");
@@ -28,6 +116,7 @@ function initLiveClock() {
 }
 
 function switchTab(tabId) {
+  dashboardState.setState({ activeTab: tabId });
   document.querySelectorAll(".tab-pane").forEach(pane => pane.classList.remove("active"));
   document.querySelectorAll(".nav-tab-btn").forEach(btn => btn.classList.remove("active"));
 
@@ -75,17 +164,37 @@ async function loadPatients() {
 }
 
 async function onPatientChange(stayId) {
-  if (!stayId) return;
-  currentStayId = stayId;
+  if (!stayId) {
+    dashboardState.resetPatientState();
+    return;
+  }
+  const requestedStayId = String(stayId);
+  dashboardState.setState({
+    currentStayId: requestedStayId,
+    isLoadingPatient: true,
+  });
 
   try {
-    const res = await fetch(`/api/patient/${stayId}`);
+    const res = await fetch(`/api/patient/${requestedStayId}`);
     const data = await res.json();
-    currentPatientData = data;
+
+    // Guard against stale asynchronous responses when user switches stays rapidly
+    if (String(dashboardState.getState().currentStayId) !== requestedStayId) {
+      return;
+    }
+
+    dashboardState.setState({
+      currentPatientData: data,
+      isLoadingPatient: false,
+      lastUpdatedAt: new Date().toISOString(),
+    });
 
     renderPatientDemographics(data.demographics);
     renderLongitudinalTelemetry(data.timeseries);
   } catch (err) {
+    if (String(dashboardState.getState().currentStayId) === requestedStayId) {
+      dashboardState.setState({ isLoadingPatient: false });
+    }
     console.error("Error fetching patient details:", err);
   }
 }
@@ -130,8 +239,14 @@ function renderLongitudinalTelemetry(ts) {
   dpEl.innerHTML = `${dp} <span class="tile-unit">cmH2O</span>`;
   dpEl.style.color = parseFloat(dp) > 14.0 ? "var(--accent-crimson)" : "var(--accent-emerald)";
 
+  const patientState = dashboardState.getState().currentPatientData;
+  const pbwKg = patientState && patientState.demographics ? patientState.demographics.pbw_kg : 70.0;
+  const isArdsOrCopd = patientState && patientState.demographics
+    ? (patientState.demographics.has_ards || patientState.demographics.has_copd)
+    : false;
+
   document.getElementById("val-vt").innerHTML = `${vt} <span class="tile-unit">mL</span>`;
-  document.getElementById("val-vt-kg").innerText = `${(vt / currentPatientData.demographics.pbw_kg).toFixed(1)} mL/kg PBW`;
+  document.getElementById("val-vt-kg").innerText = `${(vt / pbwKg).toFixed(1)} mL/kg PBW`;
   document.getElementById("val-rr").innerHTML = `${rr} <span class="tile-unit">bpm</span>`;
   document.getElementById("val-rox").innerHTML = `${rox} <span class="tile-unit"></span>`;
   document.getElementById("val-map").innerHTML = `${mapVal} <span class="tile-unit">mmHg</span>`;
@@ -157,9 +272,9 @@ function renderLongitudinalTelemetry(ts) {
     plateau_pressure: currentStep.plateau_pressure || (parseFloat(peep) + parseFloat(dp)),
     ph: currentStep.ph || 7.40,
     paco2: currentStep.paco2 || 40.0,
-    pbw_kg: currentPatientData.demographics.pbw_kg,
+    pbw_kg: pbwKg,
     predicted_risk: risk,
-    is_ards_or_copd: currentPatientData.demographics.has_ards || currentPatientData.demographics.has_copd
+    is_ards_or_copd: isArdsOrCopd
   });
 }
 
@@ -241,9 +356,10 @@ function renderChart(timeseries) {
   const peepData = timeseries.map(r => r.peep);
   const dpData = timeseries.map(r => r.driving_pressure);
 
-  if (timeseriesChart) timeseriesChart.destroy();
+  const existingTimeseriesChart = dashboardState.getState().charts.timeseriesChart;
+  if (existingTimeseriesChart) existingTimeseriesChart.destroy();
 
-  timeseriesChart = new Chart(ctx, {
+  const nextTimeseriesChart = new Chart(ctx, {
     type: "line",
     data: {
       labels: labels,
@@ -310,6 +426,10 @@ function renderChart(timeseries) {
         }
       }
     }
+  });
+
+  dashboardState.setState({
+    charts: { timeseriesChart: nextTimeseriesChart },
   });
 }
 
@@ -383,7 +503,8 @@ function updateCheckIcon(elId, passed) {
 }
 
 async function applyRecommendation(actionType) {
-  if (!currentStayId) return;
+  const activeStayId = dashboardState.getState().currentStayId;
+  if (!activeStayId) return;
 
   const propFio2 = parseFloat(document.getElementById("rec-prop-fio2").innerText);
   const propPeep = parseFloat(document.getElementById("rec-prop-peep").innerText);
@@ -395,7 +516,7 @@ async function applyRecommendation(actionType) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        stay_id: parseInt(currentStayId),
+        stay_id: parseInt(activeStayId),
         action_type: actionType,
         applied_settings: { fio2: propFio2, peep: propPeep, tidal_volume_ml: propVt, respiratory_rate: propRr },
         clinician_notes: `Clinician triggered ${actionType} at bed station.`
@@ -409,9 +530,10 @@ async function applyRecommendation(actionType) {
 }
 
 function toggleAutonomousMode() {
-  autonomousMode = !autonomousMode;
+  const nextAutonomous = !dashboardState.getState().autonomousMode;
+  dashboardState.setState({ autonomousMode: nextAutonomous });
   const statusEl = document.getElementById("auto-mode-status");
-  if (autonomousMode) {
+  if (nextAutonomous) {
     statusEl.innerText = "ACTIVE (SIM)";
     statusEl.style.color = "var(--accent-cyan)";
     showToast("Autonomous research mode enabled in controlled sandbox.");
@@ -476,7 +598,8 @@ function renderRocChart(data) {
   const rfRoc = data["Random Forest"] ? data["Random Forest"].roc_curve : null;
   const lrRoc = data["Logistic Regression"] ? data["Logistic Regression"].roc_curve : null;
 
-  if (rocChart) rocChart.destroy();
+  const existingRocChart = dashboardState.getState().charts.rocChart;
+  if (existingRocChart) existingRocChart.destroy();
 
   const datasets = [];
   if (xgbRoc) {
@@ -516,7 +639,7 @@ function renderRocChart(data) {
     });
   }
 
-  rocChart = new Chart(ctx, {
+  const nextRocChart = new Chart(ctx, {
     type: "line",
     data: { datasets: datasets },
     options: {
@@ -530,6 +653,10 @@ function renderRocChart(data) {
         y: { type: "linear", min: 0, max: 1, title: { display: true, text: "True Positive Rate (Sensitivity)", color: "#64748b" }, ticks: { color: "#64748b" } }
       }
     }
+  });
+
+  dashboardState.setState({
+    charts: { rocChart: nextRocChart },
   });
 }
 
@@ -591,9 +718,10 @@ function renderSimulationCharts(data) {
 
   // SpO2 Chart
   const ctxSpo2 = document.getElementById("sim-spo2-chart").getContext("2d");
-  if (simSpo2Chart) simSpo2Chart.destroy();
+  const existingSimSpo2Chart = dashboardState.getState().charts.simSpo2Chart;
+  if (existingSimSpo2Chart) existingSimSpo2Chart.destroy();
 
-  simSpo2Chart = new Chart(ctxSpo2, {
+  const nextSimSpo2Chart = new Chart(ctxSpo2, {
     type: "line",
     data: {
       labels: steps,
@@ -625,9 +753,10 @@ function renderSimulationCharts(data) {
 
   // Driving Pressure Chart
   const ctxDp = document.getElementById("sim-dp-chart").getContext("2d");
-  if (simDpChart) simDpChart.destroy();
+  const existingSimDpChart = dashboardState.getState().charts.simDpChart;
+  if (existingSimDpChart) existingSimDpChart.destroy();
 
-  simDpChart = new Chart(ctxDp, {
+  const nextSimDpChart = new Chart(ctxDp, {
     type: "line",
     data: {
       labels: steps,
@@ -656,6 +785,13 @@ function renderSimulationCharts(data) {
       }
     }
   });
+
+  dashboardState.setState({
+    charts: {
+      simSpo2Chart: nextSimSpo2Chart,
+      simDpChart: nextSimDpChart,
+    },
+  });
 }
 
 function renderSimulationSummary(summary) {
@@ -676,4 +812,13 @@ function updateSimSeverity(val) {
   if (val < 0.5) label.innerText = "Mild Lung Injury";
   else if (val < 0.8) label.innerText = "Moderate ARDS";
   else label.innerText = "Acute Severe ARDS";
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    INITIAL_DASHBOARD_STATE,
+    createTelemetryStore,
+    TelemetryStore,
+    dashboardState,
+  };
 }
