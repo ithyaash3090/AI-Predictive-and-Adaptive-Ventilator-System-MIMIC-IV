@@ -93,20 +93,20 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 3: Cohort Finalization & Pipeline Hardening
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 3.1]` Generate paired scatter plots for PaO2/FiO2 vs SpO2/FiO2 indices (`scripts/plot_oxygenation_ratios.py`) *(Active: GitHub Issue #68 — Deadline: 6 Dec 11:59 PM IST)*.
-- **Thiyaa**: `[Task 3.2]` Setup client-side state container for real-time telemetry updates in `src/web/static/dashboard.js` *(Active: GitHub Issue #69 — Deadline: 6 Dec 11:59 PM IST)*.
-- **Mithun**: `[Task 3.3]` Script automated cohort consistency check between raw tables and processed CSV (`scripts/verify_cohort_integrity.py`) *(Active: GitHub Issue #70 — Deadline: 6 Dec 11:59 PM IST)*.
-- **Ithyaash**: `[Task 3.4]` Implement end-to-end dataset build orchestrator in `scripts/build_dataset.py` *(Active: GitHub Issue #71 — Deadline: 6 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 3.1]` Generate paired scatter plots for PaO2/FiO2 vs SpO2/FiO2 indices (`scripts/plot_oxygenation_ratios.py`) *(Completed: GitHub Issue #68 / PR #84)*.
+- **Thiyaa**: `[Task 3.2]` Setup client-side state container for real-time telemetry updates in `src/web/static/dashboard.js` *(Completed: GitHub Issue #69 / PR #85)*.
+- **Mithun**: `[Task 3.3]` Script automated cohort consistency check between raw tables and processed CSV (`scripts/verify_cohort_integrity.py`) *(Completed: GitHub Issue #70 / PR #82)*.
+- **Ithyaash**: `[Task 3.4]` Implement end-to-end dataset build orchestrator in `scripts/build_dataset.py` *(Completed: GitHub Issue #71 / PR #76)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 3.5]` Calculate deterioration event frequency by hour of ICU admission (`scripts/plot_deterioration_timeline.py`) *(Active: GitHub Issue #72 — Deadline: 8 Dec 11:59 PM IST)*.
-- **Thiyaa**: `[Task 3.6]` Build telemetry threshold warning toast notification component (`dashboard.js`, `styles.css`) *(Active: GitHub Issue #73 — Deadline: 8 Dec 11:59 PM IST)*.
-- **Mithun**: `[Task 3.7]` Validate driving pressure calculations ($P_{\text{plat}} - \text{PEEP}$) across all ventilator records (`scripts/validate_driving_pressure.py`) *(Active: GitHub Issue #74 — Deadline: 8 Dec 11:59 PM IST)*.
-- **Ithyaash**: `[Task 3.8]` Build reproducible cohort caching and versioning manager in `src/data/dataset_manager.py` *(Active: GitHub Issue #75 — Deadline: 8 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 3.5]` Calculate deterioration event frequency by hour of ICU admission (`scripts/plot_deterioration_timeline.py`) *(Completed: GitHub Issue #72 / PR #87)*.
+- **Thiyaa**: `[Task 3.6]` Build telemetry threshold warning toast notification component (`dashboard.js`, `styles.css`) *(Completed: GitHub Issue #73 / PR #86)*.
+- **Mithun**: `[Task 3.7]` Validate driving pressure calculations ($P_{\text{plat}} - \text{PEEP}$) across all ventilator records (`scripts/validate_driving_pressure.py`) *(Completed: GitHub Issue #74 / PR #83)*.
+- **Ithyaash**: `[Task 3.8]` Build reproducible cohort caching and versioning manager in `src/data/dataset_manager.py` *(Completed: GitHub Issue #75 / PR #77)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md` *(Active: GitHub Issue #78 — Deadline: 10 Dec 11:59 PM IST)*.
-- **Thiyaa**: `[Task 3.10]` Conduct cross-browser UI verification (Chrome, Edge, Firefox) *(Active: GitHub Issue #79 — Deadline: 10 Dec 11:59 PM IST)*.
+- **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md` *(Completed: GitHub Issue #78 / PR #89)*.
+- **Thiyaa**: `[Task 3.10]` Conduct cross-browser UI verification (Chrome, Edge, Firefox) *(Completed: GitHub Issue #79 / PR #88)*.
 - **Mithun**: `[Task 3.11]` Create CLI argument parser for dataset extraction parameters (`scripts/build_dataset.py`) *(Active: GitHub Issue #80 — Deadline: 10 Dec 11:59 PM IST)*.
 - **Ithyaash**: `[Task 3.12]` Phase 1 final review, integration test execution, and tag `v0.1-phase1-complete` *(Active: GitHub Issue #81 — Deadline: 10 Dec 11:59 PM IST)*.
 
