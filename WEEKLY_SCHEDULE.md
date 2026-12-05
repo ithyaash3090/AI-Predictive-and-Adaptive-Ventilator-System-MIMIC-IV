@@ -107,8 +107,8 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 #### Slot 3 (Days 5–6)
 - **Manju**: `[Task 3.9]` Document complete clinical data dictionary in `docs/data_dictionary.md` *(Completed: GitHub Issue #78 / PR #89)*.
 - **Thiyaa**: `[Task 3.10]` Conduct cross-browser UI verification (Chrome, Edge, Firefox) *(Completed: GitHub Issue #79 / PR #88)*.
-- **Mithun**: `[Task 3.11]` Create CLI argument parser for dataset extraction parameters (`scripts/build_dataset.py`) *(Active: GitHub Issue #80 — Deadline: 10 Dec 11:59 PM IST)*.
-- **Ithyaash**: `[Task 3.12]` Phase 1 final review, integration test execution, and tag `v0.1-phase1-complete` *(Active: GitHub Issue #81 — Deadline: 10 Dec 11:59 PM IST)*.
+- **Mithun**: `[Task 3.11]` Create CLI argument parser for dataset extraction parameters (`scripts/build_dataset.py`) *(Completed: GitHub Issue #80 / PR #91)*.
+- **Ithyaash**: `[Task 3.12]` Phase 1 final review, integration test execution, and tag `v0.1-phase1-complete` *(Completed: GitHub Issue #81 / PR #90)*.
 
 ---
 
