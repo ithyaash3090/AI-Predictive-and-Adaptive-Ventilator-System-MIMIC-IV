@@ -7,6 +7,7 @@ Outputs: outputs/respiratory_cohort.csv
 """
 
 import os
+import re
 import logging
 from pathlib import Path
 import pandas as pd
@@ -37,14 +38,53 @@ RESPIRATORY_ICD_KEYWORDS = [
     "aspiration"
 ]
 
+# Extended keywords capturing active thoracic malignancies documented in MIMIC-IV ICDs
+# (Note: MIMIC-IV tabular diagnoses do not include TNM/numerical cancer staging.)
+THORACIC_MALIGNANCY_KEYWORDS = [
+    "malignant neoplasm.*lung",
+    "malignant neoplasm of main bronchus",
+    "malignant neoplasm of.*bronchus",
+    "secondary malignant neoplasm of lung",
+    "malignant pleural effusion",
+]
+
+# Exclude personal/family history V/Z codes from active thoracic disease classification
+ICD_HISTORY_EXCLUSIONS = [
+    "personal history",
+    "family history",
+]
+
+DETAILED_ETIOLOGY_PRIORITY = [
+    "Acute Respiratory Failure",
+    "ARDS",
+    "Thoracic / Lung Malignancy (Unstaged in ICD)",
+    "Severe Pneumonia",
+    "COPD Exacerbation",
+    "Asthma / Bronchospasm",
+    "Acute Hypoxemic Distress",
+    "Secondary Pulmonary Compromise",
+]
+
+
+def _is_active_thoracic_malignancy(icd_title_lower: str) -> bool:
+    """Checks whether an ICD title represents active lung/bronchus malignancy or malignant effusion."""
+    if any(excl in icd_title_lower for excl in ICD_HISTORY_EXCLUSIONS):
+        return False
+    is_lung_neoplasm = "malignant neoplasm" in icd_title_lower and (
+        "lung" in icd_title_lower or "bronchus" in icd_title_lower
+    )
+    return is_lung_neoplasm or "malignant pleural effusion" in icd_title_lower
+
 
 def classify_primary_respiratory_disease(icd_title: str) -> str:
     """Categorizes long medical diagnosis title into primary respiratory etiology."""
     t = str(icd_title).lower()
-    if "acute respiratory failure" in t or "respiratory failure with hypoxia" in t:
+    if "acute respiratory failure" in t or "respiratory failure with hypoxia" in t or "acute and chronic respiratory failure" in t:
         return "Acute Respiratory Failure"
-    elif "ards" in t or "acute respiratory distress" in t:
+    elif re.search(r"\bards\b", t) or "acute respiratory distress" in t:
         return "ARDS"
+    elif _is_active_thoracic_malignancy(t):
+        return "Thoracic / Lung Malignancy (Unstaged in ICD)"
     elif "pneumonia" in t:
         return "Severe Pneumonia"
     elif "chronic obstructive" in t or "copd" in t or "emphysema" in t:
@@ -54,6 +94,32 @@ def classify_primary_respiratory_disease(icd_title: str) -> str:
     elif "hypoxemia" in t or "pulmonary edema" in t:
         return "Acute Hypoxemic Distress"
     return "Secondary Pulmonary Compromise"
+
+
+def extract_detailed_respiratory_diagnoses(
+    diag_df: pd.DataFrame,
+    d_diag_df: pd.DataFrame,
+    include_thoracic_malignancy: bool = True,
+) -> pd.DataFrame:
+    """
+    Matches MIMIC-IV diagnoses_icd records against respiratory (and optionally
+    active thoracic malignancy) ICD titles using word-safe boundaries, excluding
+    personal/family history codes and substring false positives such as 'hazards'.
+    """
+    keywords = [r"\bards\b" if kw == "ards" else kw for kw in RESPIRATORY_ICD_KEYWORDS]
+    if include_thoracic_malignancy:
+        keywords.extend(THORACIC_MALIGNANCY_KEYWORDS)
+    pattern = "|".join(keywords)
+
+    titles = d_diag_df["long_title"].astype(str)
+    match_mask = titles.str.contains(pattern, case=False, na=False, regex=True)
+    if ICD_HISTORY_EXCLUSIONS:
+        excl_pattern = "|".join(ICD_HISTORY_EXCLUSIONS)
+        match_mask = match_mask & ~titles.str.contains(excl_pattern, case=False, na=False, regex=True)
+
+    resp_dict = d_diag_df[match_mask].copy()
+    resp_dict["respiratory_category"] = resp_dict["long_title"].apply(classify_primary_respiratory_disease)
+    return diag_df.merge(resp_dict, on=["icd_code", "icd_version"])
 
 
 def extract_respiratory_cohort():

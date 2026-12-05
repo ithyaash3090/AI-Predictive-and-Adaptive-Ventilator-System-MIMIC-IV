@@ -5,17 +5,25 @@ adaptive ventilator recommendations, model benchmarks, and real-time lung simula
 """
 
 import os
+import sys
 import json
 import joblib
 import pandas as pd
 import numpy as np
-from fastapi import FastAPI, Request, HTTPException
+from pathlib import Path
+from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from run_phase1_respiratory_pipeline import diagnose_patient_by_id
 from src.adaptive.controller import (
     BoundedAdaptiveVentilatorController,
     VentilatorSettings,
@@ -38,19 +46,41 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 # Global in-memory cache for fast dashboard response
 DATASET_PATH = "outputs/processed_cohort_with_predictions.csv"
+FALLBACK_DATASET_PATHS = [
+    "outputs/predicted_respiratory_cohort.csv",
+    "outputs/processed_mimic_cohort.csv",
+]
+FULL_COHORT_PATH = "outputs/processed_mimic_cohort.csv"
 BENCHMARK_PATH = "outputs/benchmark_results.json"
+FALLBACK_BENCHMARK_PATHS = [
+    "outputs/respiratory_model_performance.json",
+]
 SIMULATION_PATH = "outputs/simulation_results.json"
 
 df_cohort = None
 benchmark_cache = None
+_DIAGNOSIS_CACHE: Dict[tuple, Dict[str, Any]] = {}
 controller = BoundedAdaptiveVentilatorController()
+
+def _resolve_cohort_path() -> Optional[str]:
+    if os.path.exists(DATASET_PATH):
+        return DATASET_PATH
+    for candidate in FALLBACK_DATASET_PATHS:
+        if os.path.exists(candidate):
+            return candidate
+    return None
 
 def get_cohort_data():
     global df_cohort
     if df_cohort is None:
-        if os.path.exists(DATASET_PATH):
-            df_cohort = pd.read_csv(DATASET_PATH)
-            # Fill NaNs for JSON serialization
+        resolved = _resolve_cohort_path()
+        if resolved is not None:
+            df_cohort = pd.read_csv(resolved)
+            if "predicted_risk_xgb" not in df_cohort.columns:
+                if "pred_respiratory_prob" in df_cohort.columns:
+                    df_cohort["predicted_risk_xgb"] = df_cohort["pred_respiratory_prob"]
+                else:
+                    df_cohort["predicted_risk_xgb"] = df_cohort.get("target_deterioration_lead", 0.0)
             df_cohort = df_cohort.replace({np.nan: None})
         else:
             raise RuntimeError(f"Processed dataset not found at {DATASET_PATH}. Please run extraction and training first.")
@@ -63,7 +93,13 @@ def get_benchmark_data():
             with open(BENCHMARK_PATH, "r") as f:
                 benchmark_cache = json.load(f)
         else:
-            benchmark_cache = {}
+            for candidate in FALLBACK_BENCHMARK_PATHS:
+                if os.path.exists(candidate):
+                    with open(candidate, "r") as f:
+                        benchmark_cache = json.load(f)
+                    break
+            if benchmark_cache is None:
+                benchmark_cache = {}
     return benchmark_cache
 
 @app.get("/", response_class=FileResponse)
@@ -136,6 +172,45 @@ async def get_patient_details(stay_id: int):
         "demographics": demographics,
         "timeseries": records
     }
+
+@app.get("/api/diagnosis-patients")
+async def list_diagnosis_patients():
+    """Returns all unique patient subject_ids in the cohort for the diagnosis lookup selector."""
+    source_path = FULL_COHORT_PATH if os.path.exists(FULL_COHORT_PATH) else _resolve_cohort_path()
+    if source_path is None:
+        raise HTTPException(status_code=404, detail="Cohort dataset not found.")
+    df_meta = pd.read_csv(source_path, usecols=["subject_id", "stay_id", "age", "gender"])
+    patients = []
+    for subj_id, grp in df_meta.groupby("subject_id"):
+        patients.append({
+            "subject_id": int(subj_id),
+            "age": int(grp["age"].iloc[0]),
+            "gender": str(grp["gender"].iloc[0]),
+            "stay_count": int(grp["stay_id"].nunique()),
+            "stay_ids": [int(s) for s in grp["stay_id"].unique().tolist()],
+        })
+    patients.sort(key=lambda x: x["subject_id"])
+    return {"patients": patients, "total_count": len(patients)}
+
+@app.get("/api/patient-diagnosis/{subject_id}")
+async def diagnose_patient_endpoint(
+    subject_id: int,
+    stay_id: Optional[int] = Query(default=None, description="Optional ICU stay_id filter"),
+):
+    """
+    Runs patient-isolated pure-physiology respiratory screening (YES/NO),
+    etiology breakdown, held-out MIMIC-IV ICD comparison, deterioration risk,
+    and bounded ventilator adjustment recommendations for a patient subject_id.
+    """
+    cache_key = (int(subject_id), int(stay_id) if stay_id is not None else None)
+    if cache_key in _DIAGNOSIS_CACHE:
+        return _DIAGNOSIS_CACHE[cache_key]
+    try:
+        result = diagnose_patient_by_id(subject_id=subject_id, stay_id=stay_id)
+        _DIAGNOSIS_CACHE[cache_key] = result
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 class RecommendationRequest(BaseModel):
     fio2: float

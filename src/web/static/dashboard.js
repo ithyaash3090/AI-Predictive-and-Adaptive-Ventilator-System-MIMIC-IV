@@ -6,6 +6,9 @@
 const INITIAL_DASHBOARD_STATE = {
   currentStayId: null,
   currentPatientData: null,
+  requestedDiagnosisSubjectId: null,
+  diagnosisLoading: false,
+  diagnosisReport: null,
   activeTab: "monitor",
   autonomousMode: false,
   isLoadingPatient: false,
@@ -102,6 +105,7 @@ if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", () => {
     initLiveClock();
     loadPatients();
+    loadDiagnosisSubjects();
     loadBenchmarks();
     loadSimulation();
   });
@@ -670,13 +674,16 @@ async function loadBenchmarks() {
       if (!m) return;
       const row = document.createElement("tr");
       const isXgb = mName === "XGBoost";
+      const aurocStdTxt = m.auroc_std != null ? ` &plusmn; ${m.auroc_std}` : "";
+      const auprcStdTxt = m.auprc_std != null ? ` &plusmn; ${m.auprc_std}` : "";
+      const precVal = m.precision != null ? `${(m.precision * 100).toFixed(1)}%` : "--";
       row.innerHTML = `
         <td style="font-weight: 600; color: #fff;">${mName}</td>
-        <td class="${isXgb ? 'highlight-best' : ''}">${m.auroc.toFixed(4)} &plusmn; ${m.auroc_std}</td>
-        <td class="${isXgb ? 'highlight-best' : ''}">${m.auprc.toFixed(4)} &plusmn; ${m.auprc_std}</td>
+        <td class="${isXgb ? 'highlight-best' : ''}">${m.auroc.toFixed(4)}${aurocStdTxt}</td>
+        <td class="${isXgb ? 'highlight-best' : ''}">${m.auprc.toFixed(4)}${auprcStdTxt}</td>
         <td>${(m.sensitivity * 100).toFixed(1)}%</td>
         <td class="${isXgb ? 'highlight-best' : ''}">${(m.specificity * 100).toFixed(1)}%</td>
-        <td>${(m.precision * 100).toFixed(1)}%</td>
+        <td>${precVal}</td>
         <td>${m.f1.toFixed(4)}</td>
         <td>${m.brier.toFixed(4)}</td>
       `;
@@ -915,6 +922,229 @@ function updateSimSeverity(val) {
   if (val < 0.5) label.innerText = "Mild Lung Injury";
   else if (val < 0.8) label.innerText = "Moderate ARDS";
   else label.innerText = "Acute Severe ARDS";
+}
+
+// -------------------------------------------------------------
+// MODULE 5: Patient-ID Respiratory Screening & Disease Breakdown
+// -------------------------------------------------------------
+function escapeHtml(text) {
+  if (text == null) return "";
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function loadDiagnosisSubjects() {
+  const datalist = document.getElementById("screening-subject-list");
+  if (!datalist) return;
+  try {
+    const res = await fetch("/api/diagnosis-patients");
+    if (!res.ok) return;
+    const data = await res.json();
+    datalist.innerHTML = "";
+    (data.patients || []).forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = String(p.subject_id);
+      opt.label = `Subject ${p.subject_id} (${p.age}y ${p.gender}, ${p.stay_count} ICU stay${p.stay_count > 1 ? "s" : ""})`;
+      datalist.appendChild(opt);
+    });
+  } catch (err) {
+    console.error("Error loading diagnosis subjects:", err);
+  }
+}
+
+async function analyzePatientById(presetSubjectId = null) {
+  const inputEl = document.getElementById("screening-subject-input");
+  const bannerEl = document.getElementById("screening-status-banner");
+  const containerEl = document.getElementById("screening-results-container");
+  if (!inputEl || !bannerEl || !containerEl) return;
+
+  if (presetSubjectId !== null && presetSubjectId !== undefined) {
+    inputEl.value = String(presetSubjectId);
+  }
+  const rawSubject = String(inputEl.value || "").trim();
+  const parsedId = parseInt(rawSubject, 10);
+  if (!rawSubject || Number.isNaN(parsedId)) {
+    bannerEl.className = "screening-status-banner status-error";
+    bannerEl.innerText = "Enter a valid numeric Patient Subject ID (for example: 10026255).";
+    return;
+  }
+
+  const reqKey = String(parsedId);
+  dashboardState.setState({
+    requestedDiagnosisSubjectId: reqKey,
+    diagnosisLoading: true,
+  });
+
+  bannerEl.className = "screening-status-banner status-loading";
+  bannerEl.innerText = `Running leave-one-patient-out Stage 1-3 inference for Subject #${reqKey} (pure physiological vitals/ABGs/ventilator parameters)...`;
+
+  try {
+    const res = await fetch(`/api/patient-diagnosis/${parsedId}`);
+    const payload = await res.json();
+
+    if (String(dashboardState.getState().requestedDiagnosisSubjectId) !== reqKey) {
+      return;
+    }
+
+    if (!res.ok) {
+      dashboardState.setState({ diagnosisLoading: false });
+      bannerEl.className = "screening-status-banner status-error";
+      bannerEl.innerText = payload.detail || `Patient Subject ID ${reqKey} not found.`;
+      containerEl.innerHTML = "";
+      return;
+    }
+
+    dashboardState.setState({
+      diagnosisLoading: false,
+      diagnosisReport: payload,
+      lastUpdatedAt: new Date().toISOString(),
+    });
+    bannerEl.className = "screening-status-banner status-ready";
+    bannerEl.innerText = `Completed zero-leakage physiological screening across ${payload.stays_evaluated} ICU stay(s) for Subject #${payload.subject_id} using ${payload.feature_isolation.physiological_feature_count} physiological features.`;
+    renderPatientDiagnosisReport(payload);
+  } catch (err) {
+    if (String(dashboardState.getState().requestedDiagnosisSubjectId) === reqKey) {
+      dashboardState.setState({ diagnosisLoading: false });
+    }
+    bannerEl.className = "screening-status-banner status-error";
+    bannerEl.innerText = "Error executing patient diagnosis request. Verify server logs.";
+    console.error("Error in analyzePatientById:", err);
+  }
+}
+
+function renderPatientDiagnosisReport(report) {
+  const container = document.getElementById("screening-results-container");
+  if (!container) return;
+  container.innerHTML = "";
+
+  (report.stays || []).forEach(st => {
+    const s1 = st.stage1_respiratory_screening || {};
+    const bd = st.stage1_disease_breakdown || {};
+    const gt = st.mimic_ground_truth_comparison || {};
+    const s2 = st.stage2_failure_risk || {};
+    const recs = st.stage3_ventilator_recommendations || [];
+
+    const detected = Boolean(s1.respiratory_issue_detected);
+    const screenBadgeClass = detected ? "badge-critical" : "badge-normal";
+    const screenLabel = detected ? "YES - RESPIRATORY ISSUE" : "NO - NON-RESPIRATORY";
+    const verdictIsMatch = String(s1.verdict_vs_mimic_icd || "").startsWith("MATCH");
+    const verdictBadgeClass = verdictIsMatch ? "badge-emerald" : "badge-amber";
+
+    const driversHtml = (bd.clinical_drivers || [])
+      .map(d => `<li>${escapeHtml(d)}</li>`)
+      .join("");
+
+    const condProbs = bd.conditional_respiratory_probabilities || {};
+    const probBarsHtml = Object.entries(condProbs)
+      .map(([cls, prob]) => {
+        const pct = Math.max(0, Math.min(100, (prob * 100))).toFixed(1);
+        return `
+          <div class="screening-prob-row">
+            <span class="screening-prob-label">${escapeHtml(cls)}</span>
+            <div class="screening-prob-track">
+              <div class="screening-prob-fill" style="width: ${pct}%;"></div>
+            </div>
+            <span class="screening-prob-val">${pct}%</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    const icds = gt.respiratory_and_thoracic_icds || [];
+    const icdRowsHtml = icds.length > 0
+      ? icds
+          .map(rec => `
+            <tr>
+              <td><code>${escapeHtml(rec.icd_code)}</code></td>
+              <td>${escapeHtml(rec.long_title)}</td>
+              <td><span class="badge badge-cyan badge-sm">${escapeHtml(rec.category)}</span></td>
+            </tr>
+          `)
+          .join("")
+      : `<tr><td colspan="3" style="color: var(--text-muted);">No respiratory or thoracic ICD codes recorded (Non-Respiratory ICU stay).</td></tr>`;
+
+    const ventRowsHtml = recs
+      .map(v => {
+        const cur = v.current_settings || {};
+        const prop = v.proposed_settings || {};
+        return `
+          <div class="screening-vent-row">
+            <div>
+              <strong>${escapeHtml(v.case)}</strong> (@ ${escapeHtml(v.hour_from_intime)}h)
+              <span class="badge badge-sm ${v.urgency_level === "CRITICAL" ? "badge-critical" : "badge-normal"}">${escapeHtml(v.urgency_level)}</span>
+              <span class="badge badge-sm ${v.all_safety_passed ? "badge-emerald" : "badge-amber"}">Safety: ${v.all_safety_passed ? "PASS" : "CHECK"}</span>
+            </div>
+            <div class="screening-vent-settings">
+              FiO2 <code>${Number(cur.fio2 || 0).toFixed(2)} -&gt; ${Number(prop.fio2 || 0).toFixed(2)}</code> |
+              PEEP <code>${Number(cur.peep || 0).toFixed(1)} -&gt; ${Number(prop.peep || 0).toFixed(1)}</code> |
+              Vt <code>${Math.round(cur.tidal_volume_ml || 0)} -&gt; ${Math.round(prop.tidal_volume_ml || 0)} mL</code>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const card = document.createElement("article");
+    card.className = "glass-card screening-stay-card";
+    card.innerHTML = `
+      <div class="card-header">
+        <h3 class="card-title">
+          ICU Stay #${escapeHtml(st.stay_id)} (hadm_id=${escapeHtml(st.hadm_id)})
+        </h3>
+        <div class="patient-chips">
+          <span class="badge badge-blue">${escapeHtml(st.age)}y | ${escapeHtml(st.gender)} | PBW ${escapeHtml(st.pbw_kg)} kg</span>
+          <span class="badge badge-cyan">${escapeHtml(st.total_icu_hours)} ICU Hours</span>
+        </div>
+      </div>
+
+      <div class="screening-steps-grid">
+        <div class="screening-step-panel">
+          <div class="screening-step-title">STEP 1: Pure-Physiology Screening</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0;">
+            <span class="badge ${screenBadgeClass}">${screenLabel}</span>
+            <span class="badge ${verdictBadgeClass}">${escapeHtml(s1.verdict_vs_mimic_icd)}</span>
+          </div>
+          <div class="screening-meta-line">
+            Ensemble Screening Prob: <strong>${(Number(s1.ensemble_probability || 0) * 100).toFixed(1)}%</strong>
+            (LR ${(Number(s1.logistic_regression_probability || 0) * 100).toFixed(1)}% |
+            RF ${(Number(s1.random_forest_probability || 0) * 100).toFixed(1)}%)
+          </div>
+          <div class="screening-subhead">Clinical Mechanism Signature</div>
+          <div class="screening-signature-text">${escapeHtml(bd.physiological_signature)}</div>
+          <ul class="screening-drivers-list">${driversHtml}</ul>
+        </div>
+
+        <div class="screening-step-panel">
+          <div class="screening-step-title">STEP 2: Etiology Breakdown vs MIMIC-IV ICDs</div>
+          <div class="screening-meta-line">
+            Predicted Respiratory Subtype: <strong style="color: var(--accent-cyan);">${escapeHtml(bd.predicted_respiratory_subtype)}</strong><br/>
+            Held-Out MIMIC-IV Primary ICD: <strong>${escapeHtml(gt.gt_primary_category)}</strong>
+          </div>
+          <div class="screening-prob-bars">${probBarsHtml}</div>
+          <table class="screening-icd-table">
+            <thead>
+              <tr><th>ICD Code</th><th>MIMIC-IV Diagnosis Title</th><th>Category</th></tr>
+            </thead>
+            <tbody>${icdRowsHtml}</tbody>
+          </table>
+          <div class="screening-staging-note">${escapeHtml(gt.staging_availability_note)}</div>
+        </div>
+      </div>
+
+      <div class="screening-step-panel" style="margin-top: 1rem;">
+        <div class="screening-step-title">
+          STEP 3: Acute Failure Risk &amp; Bounded Adaptive Ventilator Guidance
+          (Peak 4-6h Risk: ${(Number(s2.peak_deterioration_risk || 0) * 100).toFixed(1)}% @ hour ${escapeHtml(s2.peak_risk_hour)}h | GT Positive Hours: ${escapeHtml(s2.observed_gt_deterioration_hours)})
+        </div>
+        ${ventRowsHtml}
+      </div>
+    `;
+    container.appendChild(card);
+  });
 }
 
 if (typeof module !== "undefined" && module.exports) {

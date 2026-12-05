@@ -6,8 +6,8 @@
     "respiratory_rows": 7324,
     "respiratory_stays": 87,
     "respiratory_patients": 52,
-    "predicted_respiratory_rows": 7748,
-    "predicted_respiratory_stays": 77,
+    "predicted_respiratory_rows": 7295,
+    "predicted_respiratory_stays": 74,
     "physiological_feature_count": 28,
     "physiological_features": [
       "heart_rate",
@@ -41,99 +41,99 @@
     ]
   },
   "stage1_disease_screening": {
-    "best_binary_model": "Random Forest",
+    "best_binary_model": "XGBoost",
     "binary_models": {
       "Logistic Regression": {
-        "accuracy": 0.647883597883598,
-        "auroc": 0.7401622187336473,
-        "f1": 0.6541349206349206,
+        "accuracy": 0.6481481481481481,
+        "auroc": 0.7224362244897959,
+        "f1": 0.6467195767195767,
         "oof_accuracy": 0.6474820143884892,
-        "oof_auroc": 0.7102532171025322,
+        "oof_auroc": 0.7137230514096186,
         "confusion_matrix": [
           [
-            42,
+            43,
             24
           ],
           [
             25,
-            48
+            47
           ]
         ]
       },
       "Random Forest": {
-        "accuracy": 0.6412698412698413,
-        "auroc": 0.7441548927263213,
-        "f1": 0.6580372405372404,
-        "oof_accuracy": 0.6402877697841727,
-        "oof_auroc": 0.7077625570776256,
+        "accuracy": 0.6912698412698413,
+        "auroc": 0.7394989534275249,
+        "f1": 0.7015669515669515,
+        "oof_accuracy": 0.6906474820143885,
+        "oof_auroc": 0.7315505804311774,
         "confusion_matrix": [
           [
-            39,
-            27
+            44,
+            23
           ],
           [
-            23,
-            50
+            20,
+            52
           ]
         ]
       },
       "LightGBM": {
-        "accuracy": 0.6476190476190476,
-        "auroc": 0.7098412698412698,
-        "f1": 0.6741563241563242,
-        "oof_accuracy": 0.6474820143884892,
-        "oof_auroc": 0.6677044416770443,
+        "accuracy": 0.6835978835978836,
+        "auroc": 0.714458398744113,
+        "f1": 0.7,
+        "oof_accuracy": 0.6834532374100719,
+        "oof_auroc": 0.7149668325041459,
         "confusion_matrix": [
           [
-            37,
-            29
+            43,
+            24
           ],
           [
             20,
-            53
+            52
           ]
         ]
       },
       "XGBoost": {
-        "accuracy": 0.5902116402116402,
-        "auroc": 0.6706366649223792,
-        "f1": 0.6168409961685823,
-        "oof_accuracy": 0.5899280575539568,
-        "oof_auroc": 0.6363636363636364,
+        "accuracy": 0.7272486772486773,
+        "auroc": 0.7521137493458923,
+        "f1": 0.7352327295947985,
+        "oof_accuracy": 0.7266187050359713,
+        "oof_auroc": 0.7429519071310117,
         "confusion_matrix": [
           [
-            35,
-            31
+            47,
+            20
           ],
           [
-            26,
-            47
+            18,
+            54
           ]
         ]
       }
     },
     "multiclass_etiology": {
-      "oof_accuracy": 0.5899280575539568,
-      "balanced_accuracy": 0.3039172209903917,
-      "macro_f1": 0.27637698898408813,
+      "oof_accuracy": 0.6187050359712231,
+      "balanced_accuracy": 0.3580855658116413,
+      "macro_f1": 0.33441532085789966,
       "per_class": {
         "Acute Resp Failure / ARDS": {
-          "support": 41,
-          "precision": 0.6666666666666666,
-          "recall": 0.7317073170731707,
-          "f1": 0.6976744186046512
+          "support": 37,
+          "precision": 0.6739130434782609,
+          "recall": 0.8378378378378378,
+          "f1": 0.7469879518072289
         },
         "COPD / Obstructive Airway": {
-          "support": 14,
-          "precision": 0.0,
-          "recall": 0.0,
-          "f1": 0.0
+          "support": 17,
+          "precision": 0.2,
+          "recall": 0.17647058823529413,
+          "f1": 0.1875
         },
         "Non-Respiratory": {
-          "support": 66,
-          "precision": 0.6046511627906976,
-          "recall": 0.7878787878787878,
-          "f1": 0.6842105263157895
+          "support": 67,
+          "precision": 0.7027027027027027,
+          "recall": 0.7761194029850746,
+          "f1": 0.7375886524822695
         },
         "Other Pulmonary Distress": {
           "support": 6,

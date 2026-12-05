@@ -6,13 +6,13 @@
 
 | Model | Fold Accuracy | Fold AUROC | Fold F1 |
 | :--- | :--- | :--- | :--- |
-| Logistic Regression | 64.79% | 0.7402 | 0.6541 |
-| Random Forest | 64.13% | 0.7442 | 0.6580 |
-| LightGBM | 64.76% | 0.7098 | 0.6742 |
-| XGBoost | 59.02% | 0.6706 | 0.6168 |
+| Logistic Regression | 64.81% | 0.7224 | 0.6467 |
+| Random Forest | 69.13% | 0.7395 | 0.7016 |
+| LightGBM | 68.36% | 0.7145 | 0.7000 |
+| XGBoost | 72.72% | 0.7521 | 0.7352 |
 
-- **Multi-Class Subtype Group OOF Accuracy**: `58.99%` (Balanced Accuracy: `30.39%`)
-- **Acute Resp Failure / ARDS Detection F1 (Pure Physiology)**: `0.6977` (Recall: `0.7317`)
+- **Multi-Class Subtype Group OOF Accuracy**: `61.87%` (Balanced Accuracy: `35.81%`)
+- **Acute Resp Failure / ARDS Detection F1 (Pure Physiology)**: `0.7470` (Recall: `0.8378`)
 
 ## 2. Stage 2: Acute Respiratory Failure / Deterioration Prediction Accuracy
 
