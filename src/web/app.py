@@ -5,17 +5,25 @@ adaptive ventilator recommendations, model benchmarks, and real-time lung simula
 """
 
 import os
+import sys
 import json
 import joblib
 import pandas as pd
 import numpy as np
-from fastapi import FastAPI, Request, HTTPException
+from pathlib import Path
+from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from run_phase1_respiratory_pipeline import diagnose_patient_by_id
 from src.adaptive.controller import (
     BoundedAdaptiveVentilatorController,
     VentilatorSettings,
@@ -136,6 +144,21 @@ async def get_patient_details(stay_id: int):
         "demographics": demographics,
         "timeseries": records
     }
+
+@app.get("/api/patient-diagnosis/{subject_id}")
+async def diagnose_patient_endpoint(
+    subject_id: int,
+    stay_id: Optional[int] = Query(default=None, description="Optional ICU stay_id filter"),
+):
+    """
+    Runs patient-isolated pure-physiology respiratory screening (YES/NO),
+    etiology breakdown, held-out MIMIC-IV ICD comparison, deterioration risk,
+    and bounded ventilator adjustment recommendations for a patient subject_id.
+    """
+    try:
+        return diagnose_patient_by_id(subject_id=subject_id, stay_id=stay_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 class RecommendationRequest(BaseModel):
     fio2: float
