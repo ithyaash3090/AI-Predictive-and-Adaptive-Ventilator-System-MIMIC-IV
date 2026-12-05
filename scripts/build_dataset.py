@@ -8,11 +8,12 @@ filtering, and schema contract validation.
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import pandas as pd
 
@@ -164,11 +165,90 @@ def run_dataset_pipeline(
     return df_labeled, pipeline_summary
 
 
-def main() -> int:
-    """Runs the default end-to-end dataset orchestrator and prints concise summary."""
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """
+    Parses CLI arguments for the MIMIC-IV dataset build orchestrator.
+    """
+    parser = argparse.ArgumentParser(
+        description="Build and validate the MIMIC-IV hourly clinical dataset and respiratory sub-cohort."
+    )
+    parser.add_argument(
+        "--base-dir",
+        type=str,
+        default=str(DEFAULT_BASE_DIR),
+        help=f"MIMIC-IV raw dataset directory path (default: {DEFAULT_BASE_DIR}).",
+    )
+    parser.add_argument(
+        "--output-path",
+        type=str,
+        default=str(DEFAULT_OUTPUT_PATH),
+        help=f"Destination CSV path for full processed cohort (default: {DEFAULT_OUTPUT_PATH}).",
+    )
+    parser.add_argument(
+        "--respiratory-output",
+        type=str,
+        default=None,
+        help="Optional destination CSV path for respiratory sub-cohort (default: None).",
+    )
+    parser.add_argument(
+        "--lookahead-hours",
+        type=int,
+        default=4,
+        help="Forward deterioration labeling horizon in hours (default: 4).",
+    )
+    parser.add_argument(
+        "--min-age",
+        type=int,
+        default=18,
+        help="Minimum adult inclusion age in years (default: 18).",
+    )
+    parser.add_argument(
+        "--min-los-hours",
+        type=float,
+        default=4.0,
+        help="Minimum ICU length-of-stay threshold in hours (default: 4.0).",
+    )
+    parser.add_argument(
+        "--min-hourly-intervals",
+        type=int,
+        default=3,
+        help="Minimum hourly observations required per stay (default: 3).",
+    )
+    parser.add_argument(
+        "--ffill-limit",
+        type=int,
+        default=6,
+        help="Maximum causal forward-fill steps in hours (default: 6).",
+    )
+    parser.add_argument(
+        "--bfill-limit",
+        type=int,
+        default=0,
+        help="Maximum initialization backfill steps in hours (default: 0).",
+    )
+    parser.add_argument(
+        "--strict-bounds",
+        action="store_true",
+        default=False,
+        help="Enforce hard failure on out-of-range physiological outliers.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """Runs the end-to-end dataset orchestrator with CLI parameters and prints summary."""
+    args = parse_args(argv)
     df_labeled, summary = run_dataset_pipeline(
-        base_dir=DEFAULT_BASE_DIR,
-        output_path=DEFAULT_OUTPUT_PATH,
+        base_dir=args.base_dir,
+        output_path=args.output_path,
+        respiratory_output_path=args.respiratory_output,
+        lookahead_hours=args.lookahead_hours,
+        min_age=args.min_age,
+        min_los_hours=args.min_los_hours,
+        min_hourly_intervals=args.min_hourly_intervals,
+        ffill_limit=args.ffill_limit,
+        bfill_limit=args.bfill_limit,
+        strict_bounds=args.strict_bounds,
     )
     attrition = summary["attrition"]
     audit = summary["label_audit"]
@@ -182,6 +262,8 @@ def main() -> int:
     print(f"Positive Deterioration : {audit['positive_prevalence']:.2%} ({audit['positive_count']:,} / {audit['total_rows']:,})")
     print(f"Schema Contract Check  : {'PASS' if summary['schema_validation']['valid'] else 'FAIL'}")
     print(f"Output CSV             : {summary['saved_paths'].get('processed_cohort', 'N/A')}")
+    if "respiratory_cohort" in summary["saved_paths"]:
+        print(f"Respiratory CSV        : {summary['saved_paths']['respiratory_cohort']}")
     print("=" * 72)
     return 0
 
