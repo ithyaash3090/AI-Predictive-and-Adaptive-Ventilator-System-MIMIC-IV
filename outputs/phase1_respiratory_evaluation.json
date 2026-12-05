@@ -1,0 +1,296 @@
+{
+  "cohort_stats": {
+    "full_rows": 10099,
+    "full_stays": 139,
+    "full_patients": 100,
+    "respiratory_rows": 7324,
+    "respiratory_stays": 87,
+    "respiratory_patients": 52,
+    "predicted_respiratory_rows": 7748,
+    "predicted_respiratory_stays": 77,
+    "physiological_feature_count": 28,
+    "physiological_features": [
+      "heart_rate",
+      "map_art",
+      "map_nbp",
+      "respiratory_rate",
+      "spo2",
+      "lactate",
+      "paco2",
+      "pao2",
+      "ph",
+      "mean_arterial_pressure",
+      "peep",
+      "tidal_volume",
+      "driving_pressure",
+      "sf_ratio",
+      "pf_ratio",
+      "rox_index",
+      "vt_per_kg_pbw",
+      "age",
+      "pbw_kg",
+      "hour_from_intime",
+      "fio2",
+      "minute_volume",
+      "peak_insp_pressure",
+      "peep_set",
+      "peep_total",
+      "plateau_pressure",
+      "tidal_volume_obs",
+      "tidal_volume_set"
+    ]
+  },
+  "stage1_disease_screening": {
+    "best_binary_model": "Random Forest",
+    "binary_models": {
+      "Logistic Regression": {
+        "accuracy": 0.647883597883598,
+        "auroc": 0.7401622187336473,
+        "f1": 0.6541349206349206,
+        "oof_accuracy": 0.6474820143884892,
+        "oof_auroc": 0.7102532171025322,
+        "confusion_matrix": [
+          [
+            42,
+            24
+          ],
+          [
+            25,
+            48
+          ]
+        ]
+      },
+      "Random Forest": {
+        "accuracy": 0.6412698412698413,
+        "auroc": 0.7441548927263213,
+        "f1": 0.6580372405372404,
+        "oof_accuracy": 0.6402877697841727,
+        "oof_auroc": 0.7077625570776256,
+        "confusion_matrix": [
+          [
+            39,
+            27
+          ],
+          [
+            23,
+            50
+          ]
+        ]
+      },
+      "LightGBM": {
+        "accuracy": 0.6476190476190476,
+        "auroc": 0.7098412698412698,
+        "f1": 0.6741563241563242,
+        "oof_accuracy": 0.6474820143884892,
+        "oof_auroc": 0.6677044416770443,
+        "confusion_matrix": [
+          [
+            37,
+            29
+          ],
+          [
+            20,
+            53
+          ]
+        ]
+      },
+      "XGBoost": {
+        "accuracy": 0.5902116402116402,
+        "auroc": 0.6706366649223792,
+        "f1": 0.6168409961685823,
+        "oof_accuracy": 0.5899280575539568,
+        "oof_auroc": 0.6363636363636364,
+        "confusion_matrix": [
+          [
+            35,
+            31
+          ],
+          [
+            26,
+            47
+          ]
+        ]
+      }
+    },
+    "multiclass_etiology": {
+      "oof_accuracy": 0.5899280575539568,
+      "balanced_accuracy": 0.3039172209903917,
+      "macro_f1": 0.27637698898408813,
+      "per_class": {
+        "Acute Resp Failure / ARDS": {
+          "support": 41,
+          "precision": 0.6666666666666666,
+          "recall": 0.7317073170731707,
+          "f1": 0.6976744186046512
+        },
+        "COPD / Obstructive Airway": {
+          "support": 14,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Non-Respiratory": {
+          "support": 66,
+          "precision": 0.6046511627906976,
+          "recall": 0.7878787878787878,
+          "f1": 0.6842105263157895
+        },
+        "Other Pulmonary Distress": {
+          "support": 6,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Severe Pneumonia": {
+          "support": 12,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      }
+    }
+  },
+  "stage2_deterioration": {
+    "full_cohort": {
+      "Logistic Regression": {
+        "accuracy": 0.9252381679201992,
+        "accuracy_std": 0.013471005725181194,
+        "auroc": 0.9235396855216227,
+        "auprc": 0.7642103863978585,
+        "sensitivity": 0.6078649878092574,
+        "specificity": 0.9751774959732786,
+        "f1": 0.6843339370863089,
+        "brier": 0.055397313438444895
+      },
+      "Random Forest": {
+        "accuracy": 0.9512790607263512,
+        "accuracy_std": 0.01098656594515767,
+        "auroc": 0.9461355733028652,
+        "auprc": 0.839183684313365,
+        "sensitivity": 0.711781768004622,
+        "specificity": 0.9880457913171453,
+        "f1": 0.795089897536029,
+        "brier": 0.044331152849094176
+      },
+      "LightGBM": {
+        "accuracy": 0.9506842657332847,
+        "accuracy_std": 0.011933853283538081,
+        "auroc": 0.9392926242077528,
+        "auprc": 0.8320266627006763,
+        "sensitivity": 0.7230904065911192,
+        "specificity": 0.9854944626191123,
+        "f1": 0.7958418859546754,
+        "brier": 0.04209910839405197
+      },
+      "XGBoost": {
+        "accuracy": 0.9512769530147323,
+        "accuracy_std": 0.013234212992430085,
+        "auroc": 0.9416026398176855,
+        "auprc": 0.8347685517097083,
+        "sensitivity": 0.7256462833696457,
+        "specificity": 0.9853094664625226,
+        "f1": 0.7976661934556672,
+        "brier": 0.04217853621488649
+      }
+    },
+    "respiratory_cohort": {
+      "Logistic Regression": {
+        "accuracy": 0.9133553225654703,
+        "accuracy_std": 0.022435174655648205,
+        "auroc": 0.9175511729609385,
+        "auprc": 0.7801594563788423,
+        "sensitivity": 0.6111051108434912,
+        "specificity": 0.9689471974365131,
+        "f1": 0.6867438117991018,
+        "brier": 0.06574877594047046
+      },
+      "Random Forest": {
+        "accuracy": 0.9440898356697428,
+        "accuracy_std": 0.02101906560287836,
+        "auroc": 0.9389064854686898,
+        "auprc": 0.8478421744405672,
+        "sensitivity": 0.7188790310157345,
+        "specificity": 0.9862129431461767,
+        "f1": 0.8010884585536882,
+        "brier": 0.05154169868183324
+      },
+      "LightGBM": {
+        "accuracy": 0.9401540576091133,
+        "accuracy_std": 0.02183596031149338,
+        "auroc": 0.9263803338059304,
+        "auprc": 0.8301288610712811,
+        "sensitivity": 0.6992844036999426,
+        "specificity": 0.9837333775844017,
+        "f1": 0.7813042609143895,
+        "brier": 0.051416009109184535
+      },
+      "XGBoost": {
+        "accuracy": 0.9394628071718303,
+        "accuracy_std": 0.02296753980787326,
+        "auroc": 0.9283663555969938,
+        "auprc": 0.8299215049256009,
+        "sensitivity": 0.6843089252153185,
+        "specificity": 0.9862486190274729,
+        "f1": 0.7756329757341327,
+        "brier": 0.05121481644810002
+      }
+    }
+  },
+  "stage3_ventilator_integration": [
+    {
+      "case": "High-Risk Respiratory Failure State",
+      "stay_id": 30932571,
+      "hour_from_intime": 18,
+      "predicted_risk": 0.9788812398910522,
+      "urgency_level": "CRITICAL",
+      "current_settings": {
+        "fio2": 0.6,
+        "peep": 8.0,
+        "tidal_volume_ml": 420.0,
+        "respiratory_rate": 23,
+        "mode": "VCV"
+      },
+      "proposed_settings": {
+        "fio2": 0.6,
+        "peep": 8.0,
+        "tidal_volume_ml": 420.0,
+        "respiratory_rate": 23,
+        "vt_per_kg_pbw": 6.0,
+        "mode": "VCV"
+      },
+      "all_safety_passed": true,
+      "requires_clinician_approval": true,
+      "clinical_rationale": [
+        "AI Model predicts high deterioration risk (97.9%) within 4-6h. Enforcing preemptive protective lung stability."
+      ]
+    },
+    {
+      "case": "Stable Baseline State",
+      "stay_id": 30057454,
+      "hour_from_intime": 0,
+      "predicted_risk": 0.04522509500384331,
+      "urgency_level": "LOW",
+      "current_settings": {
+        "fio2": 0.4,
+        "peep": 8.0,
+        "tidal_volume_ml": 420.0,
+        "respiratory_rate": 18,
+        "mode": "VCV"
+      },
+      "proposed_settings": {
+        "fio2": 0.35,
+        "peep": 7.0,
+        "tidal_volume_ml": 420.0,
+        "respiratory_rate": 18,
+        "vt_per_kg_pbw": 6.0,
+        "mode": "VCV"
+      },
+      "all_safety_passed": true,
+      "requires_clinician_approval": true,
+      "clinical_rationale": [
+        "SpO2 (93.2%) is above target range. Weaning oxygen support to prevent absorption atelectasis and hyperoxic injury.",
+        "Patient stable: Weaning PEEP -1.0 cmH2O."
+      ]
+    }
+  ]
+}
