@@ -151,6 +151,37 @@ class TestPatientRespiratoryBreakdown(unittest.TestCase):
         resp_404 = client.get("/api/patient-diagnosis/99999999")
         self.assertEqual(resp_404.status_code, 404)
 
+    def test_dashboard_endpoints_and_ui_wiring_for_patient_breakdown(self):
+        """Verifies fallback cohort/benchmark routes, diagnosis patient list, and HTML/JS wiring."""
+        client = TestClient(app)
+
+        resp_diag_list = client.get("/api/diagnosis-patients")
+        self.assertEqual(resp_diag_list.status_code, 200)
+        diag_list_json = resp_diag_list.json()
+        self.assertGreaterEqual(diag_list_json["total_count"], 50)
+        subject_ids = {p["subject_id"] for p in diag_list_json["patients"]}
+        self.assertIn(10026255, subject_ids)
+        self.assertIn(10014729, subject_ids)
+        self.assertIn(10021938, subject_ids)
+
+        resp_patients = client.get("/api/patients")
+        self.assertEqual(resp_patients.status_code, 200)
+        self.assertGreater(resp_patients.json()["total_count"], 0)
+
+        resp_bench = client.get("/api/benchmark")
+        self.assertEqual(resp_bench.status_code, 200)
+        self.assertIn("XGBoost", resp_bench.json())
+
+        html_text = (PROJECT_ROOT / "src" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        js_text = (PROJECT_ROOT / "src" / "web" / "static" / "dashboard.js").read_text(encoding="utf-8")
+        css_text = (PROJECT_ROOT / "src" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
+
+        for token in ("tab-btn-screening", "pane-screening", "screening-subject-input", "analyzePatientById"):
+            self.assertIn(token, html_text)
+        for token in ("loadDiagnosisSubjects", "analyzePatientById", "renderPatientDiagnosisReport", "/api/patient-diagnosis/"):
+            self.assertIn(token, js_text)
+        self.assertIn(".screening-steps-grid", css_text)
+
 
 if __name__ == "__main__":
     unittest.main()
