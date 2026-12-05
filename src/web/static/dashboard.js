@@ -126,14 +126,106 @@ function switchTab(tabId) {
   if (targetBtn) targetBtn.classList.add("active");
 }
 
-function showToast(message) {
+const TOAST_COOLDOWN_MS = 15000;
+const toastCooldownMap = new Map();
+const toastQueue = [];
+let toastHideTimer = null;
+
+function showToast(message, severity = "normal", durationMs = 3500) {
   const toast = document.getElementById("toast");
   const msgEl = document.getElementById("toast-message");
+  if (!toast || !msgEl) return;
+
+  const validSeverities = new Set(["normal", "warning", "critical", "supervised"]);
+  const normalizedSeverity = validSeverities.has(severity) ? severity : "normal";
+  const timeoutDuration = typeof durationMs === "number" && durationMs > 0 ? durationMs : 3500;
+
+  if (toastHideTimer) {
+    clearTimeout(toastHideTimer);
+    toastHideTimer = null;
+  }
+
   msgEl.innerText = message;
-  toast.classList.add("show");
-  setTimeout(() => {
+  toast.className = `toast-notification toast-${normalizedSeverity} show`;
+
+  if (normalizedSeverity === "critical") {
+    toast.setAttribute("role", "alert");
+    toast.setAttribute("aria-live", "assertive");
+  } else {
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+  }
+
+  toastHideTimer = setTimeout(() => {
     toast.classList.remove("show");
-  }, 3500);
+    toastHideTimer = null;
+    if (toastQueue.length > 0) {
+      const nextToast = toastQueue.shift();
+      showToast(nextToast.message, nextToast.severity, nextToast.durationMs);
+    }
+  }, timeoutDuration);
+}
+
+/**
+ * Evaluates clinical telemetry metrics against safety thresholds and triggers
+ * deduplicated toast alerts with anti-spam cooldown protection.
+ */
+function evaluateThresholdToast(telemetry, nowMs = Date.now()) {
+  if (!telemetry || typeof telemetry !== "object") return null;
+
+  const spo2 = telemetry.spo2 != null ? parseFloat(telemetry.spo2) : null;
+  const dp = telemetry.driving_pressure != null ? parseFloat(telemetry.driving_pressure) : null;
+  const rox = telemetry.rox_index != null ? parseFloat(telemetry.rox_index) : null;
+  const plateau = telemetry.plateau_pressure != null ? parseFloat(telemetry.plateau_pressure) : null;
+
+  let alert = null;
+  if (spo2 !== null && !Number.isNaN(spo2) && spo2 < 90.0) {
+    alert = {
+      key: "spo2_critical",
+      severity: "critical",
+      durationMs: 5000,
+      message: `CRITICAL: Hypoxemia detected (SpO2 ${spo2.toFixed(1)}% < 90%).`,
+    };
+  } else if (plateau !== null && !Number.isNaN(plateau) && plateau > 30.0) {
+    alert = {
+      key: "plateau_critical",
+      severity: "critical",
+      durationMs: 5000,
+      message: `CRITICAL: Barotrauma risk (Plateau Pressure ${plateau.toFixed(1)} cmH2O > 30).`,
+    };
+  } else if (rox !== null && !Number.isNaN(rox) && rox < 4.88) {
+    alert = {
+      key: "rox_critical",
+      severity: "critical",
+      durationMs: 5000,
+      message: `CRITICAL: High intubation risk (ROX Index ${rox.toFixed(2)} < 4.88).`,
+    };
+  } else if (dp !== null && !Number.isNaN(dp) && dp > 14.0) {
+    alert = {
+      key: "dp_warning",
+      severity: dp > 18.0 ? "critical" : "warning",
+      durationMs: dp > 18.0 ? 5000 : 4000,
+      message: `${dp > 18.0 ? "CRITICAL" : "WARNING"}: Elevated Driving Pressure (${dp.toFixed(1)} cmH2O > 14).`,
+    };
+  } else if (spo2 !== null && !Number.isNaN(spo2) && spo2 < 94.0) {
+    alert = {
+      key: "spo2_warning",
+      severity: "warning",
+      durationMs: 4000,
+      message: `WARNING: Borderline oxygenation (SpO2 ${spo2.toFixed(1)}% < 94%).`,
+    };
+  }
+
+  if (!alert) return null;
+
+  const lastTriggered = toastCooldownMap.get(alert.key);
+  if (lastTriggered != null && (nowMs - lastTriggered) < TOAST_COOLDOWN_MS) {
+    return null;
+  }
+
+  toastCooldownMap.set(alert.key, nowMs);
+  showToast(alert.message, alert.severity, alert.durationMs);
+  return alert;
 }
 
 // -------------------------------------------------------------
@@ -251,7 +343,18 @@ function renderLongitudinalTelemetry(ts) {
   document.getElementById("val-rox").innerHTML = `${rox} <span class="tile-unit"></span>`;
   document.getElementById("val-map").innerHTML = `${mapVal} <span class="tile-unit">mmHg</span>`;
 
-  // 2. Predictive Risk Gauge
+  // 2. Evaluate Telemetry Threshold Warnings
+  const computedPlateau = currentStep.plateau_pressure != null
+    ? currentStep.plateau_pressure
+    : (parseFloat(peep) + parseFloat(dp));
+  evaluateThresholdToast({
+    spo2: parseFloat(spo2),
+    driving_pressure: parseFloat(dp),
+    rox_index: parseFloat(rox),
+    plateau_pressure: computedPlateau,
+  });
+
+  // 3. Predictive Risk Gauge
   const risk = currentStep.predicted_risk_xgb != null ? currentStep.predicted_risk_xgb : 0.20;
   updateRiskGauge(risk);
 
