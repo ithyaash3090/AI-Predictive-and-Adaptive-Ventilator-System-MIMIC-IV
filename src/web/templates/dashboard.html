@@ -74,23 +74,24 @@
     <!-- ========================================== -->
     <section id="pane-monitor" class="tab-pane active">
       
-      <!-- Patient Selection & Banner Bar -->
-      <div class="patient-bar glass-card">
+      <!-- Bedside Patient Profile & Admission Header Bar -->
+      <section class="patient-bar glass-card" id="bedside-patient-header" role="region" aria-label="Bedside Patient Profile and ICU Stay Header">
         <div class="patient-select-wrapper">
           <label for="patient-select" class="select-label">Active ICU Stay:</label>
-          <select id="patient-select" class="custom-select" onchange="onPatientChange(this.value)">
+          <select id="patient-select" class="custom-select" aria-label="Select active ICU patient stay" onchange="onPatientChange(this.value)">
             <option value="">Loading MIMIC-IV cohort...</option>
           </select>
         </div>
 
-        <div class="patient-chips" id="patient-demographics-chips">
-          <span class="badge badge-cyan" id="badge-patient-id">Subject ID: --</span>
-          <span class="badge badge-blue" id="badge-age-gender">-- Yrs | --</span>
-          <span class="badge badge-emerald" id="badge-pbw">PBW: 70.0 kg</span>
-          <span class="badge badge-amber" id="badge-diagnoses">Diagnoses: --</span>
-          <span class="badge badge-crimson" id="badge-deterioration-flag" style="display: none;">Deterioration Event Documented</span>
+        <div class="patient-chips" id="patient-demographics-chips" role="group" aria-label="Patient demographics, Predicted Body Weight, and admission details">
+          <span class="badge badge-cyan" id="badge-patient-id" aria-label="Patient Subject ID">Subject ID: --</span>
+          <span class="badge badge-blue" id="badge-age-gender" aria-label="Patient age and sex">-- Yrs | --</span>
+          <span class="badge badge-emerald" id="badge-pbw" title="Predicted Body Weight (ARDSNet Tidal Volume Reference)" aria-label="Predicted Body Weight">PBW: 70.0 kg</span>
+          <span class="badge badge-supervised" id="badge-admission-stay" aria-label="ICU admission and stay metadata">ICU Stay: Active Cohort</span>
+          <span class="badge badge-amber" id="badge-diagnoses" aria-label="Primary admission diagnoses">Diagnoses: --</span>
+          <span class="badge badge-crimson" id="badge-deterioration-flag" role="status" aria-live="polite" style="display: none;">Deterioration Event Documented</span>
         </div>
-      </div>
+      </section>
 
       <!-- Grid: Risk Gauge (Left), Realtime Vitals & Graphs (Center), Recommendation Card (Right) -->
       <div class="grid-top">
