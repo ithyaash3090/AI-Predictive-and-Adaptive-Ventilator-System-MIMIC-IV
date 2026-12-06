@@ -477,18 +477,34 @@ function renderRiskDrivers(step) {
   });
 }
 
-function renderChart(timeseries) {
-  const ctx = document.getElementById("patient-timeseries-chart").getContext("2d");
-  const labels = timeseries.map(r => `Hr ${r.hour_from_intime}`);
-  const spo2Data = timeseries.map(r => r.spo2);
-  const fio2Percent = timeseries.map(r => r.fio2 != null ? (r.fio2 * 100) : null);
-  const peepData = timeseries.map(r => r.peep);
-  const dpData = timeseries.map(r => r.driving_pressure);
+/**
+ * Safely maps a clinical observation to a finite number (with optional scaling)
+ * or null when missing/non-finite so Chart.js renders gaps cleanly.
+ */
+function mapFiniteSeriesValue(value, scale = 1.0) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Number((numeric * scale).toFixed(2));
+}
 
-  const existingTimeseriesChart = dashboardState.getState().charts.timeseriesChart;
-  if (existingTimeseriesChart) existingTimeseriesChart.destroy();
+/**
+ * Builds the dual-axis Chart.js configuration for longitudinal multi-parameter
+ * vitals rendering (SpO2, FiO2, PEEP, and Driving Pressure).
+ */
+function buildTimeseriesChartConfig(timeseries) {
+  const rows = Array.isArray(timeseries) ? timeseries : [];
+  const labels = rows.map((r, idx) => `Hr ${r && r.hour_from_intime != null ? r.hour_from_intime : idx}`);
+  const spo2Data = rows.map(r => mapFiniteSeriesValue(r ? r.spo2 : null));
+  const fio2Percent = rows.map(r => mapFiniteSeriesValue(r ? r.fio2 : null, 100));
+  const peepData = rows.map(r => mapFiniteSeriesValue(r ? r.peep : null));
+  const dpData = rows.map(r => mapFiniteSeriesValue(r ? r.driving_pressure : null));
 
-  const nextTimeseriesChart = new Chart(ctx, {
+  return {
     type: "line",
     data: {
       labels: labels,
@@ -500,7 +516,8 @@ function renderChart(timeseries) {
           backgroundColor: "rgba(0, 242, 254, 0.08)",
           borderWidth: 2,
           yAxisID: "y",
-          tension: 0.3
+          tension: 0.3,
+          spanGaps: true
         },
         {
           label: "FiO2 (%)",
@@ -509,7 +526,8 @@ function renderChart(timeseries) {
           borderWidth: 2,
           borderDash: [4, 4],
           yAxisID: "y",
-          tension: 0.2
+          tension: 0.2,
+          spanGaps: true
         },
         {
           label: "PEEP (cmH2O)",
@@ -517,7 +535,8 @@ function renderChart(timeseries) {
           borderColor: "#8b5cf6",
           borderWidth: 2,
           yAxisID: "y1",
-          tension: 0.2
+          tension: 0.2,
+          spanGaps: true
         },
         {
           label: "Driving Pressure (cmH2O)",
@@ -525,13 +544,15 @@ function renderChart(timeseries) {
           borderColor: "#ef4444",
           borderWidth: 2,
           yAxisID: "y1",
-          tension: 0.2
+          tension: 0.2,
+          spanGaps: true
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
       plugins: {
         legend: { labels: { color: "#94a3b8", font: { size: 11 } } },
         tooltip: { mode: "index", intersect: false }
@@ -539,6 +560,7 @@ function renderChart(timeseries) {
       scales: {
         x: { ticks: { color: "#64748b", maxTicksLimit: 12 }, grid: { color: "rgba(255,255,255,0.03)" } },
         y: {
+          position: "left",
           min: 60,
           max: 100,
           ticks: { color: "#00f2fe" },
@@ -555,11 +577,26 @@ function renderChart(timeseries) {
         }
       }
     }
-  });
+  };
+}
+
+function renderChart(timeseries) {
+  const canvasEl = document.getElementById("patient-timeseries-chart");
+  if (!canvasEl) return null;
+  const ctx = canvasEl.getContext("2d");
+
+  const existingTimeseriesChart = dashboardState.getState().charts.timeseriesChart;
+  if (existingTimeseriesChart && typeof existingTimeseriesChart.destroy === "function") {
+    existingTimeseriesChart.destroy();
+  }
+
+  const config = buildTimeseriesChartConfig(timeseries);
+  const nextTimeseriesChart = new Chart(ctx, config);
 
   dashboardState.setState({
     charts: { timeseriesChart: nextTimeseriesChart },
   });
+  return nextTimeseriesChart;
 }
 
 // -------------------------------------------------------------
@@ -1175,5 +1212,8 @@ if (typeof module !== "undefined" && module.exports) {
     createTelemetryStore,
     TelemetryStore,
     dashboardState,
+    mapFiniteSeriesValue,
+    buildTimeseriesChartConfig,
+    renderChart,
   };
 }
