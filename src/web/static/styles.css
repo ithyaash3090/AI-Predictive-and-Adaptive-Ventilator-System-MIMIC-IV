@@ -1061,3 +1061,218 @@ body {
     animation: none !important;
   }
 }
+
+/* Patient Disease Screening & Breakdown Tab */
+.screening-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.screening-input-group,
+.screening-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.screening-input {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  width: 170px;
+}
+
+.screening-input:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.btn-preset {
+  font-size: 0.78rem;
+  padding: 0.4rem 0.75rem;
+}
+
+.screening-status-banner {
+  margin-top: 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.6);
+  color: var(--text-secondary);
+}
+
+.screening-status-banner.status-loading {
+  border-color: rgba(0, 242, 254, 0.45);
+  color: var(--accent-cyan);
+}
+
+.screening-status-banner.status-ready {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--badge-normal-text);
+}
+
+.screening-status-banner.status-error {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: var(--badge-critical-text);
+}
+
+.screening-results-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.screening-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+
+.screening-step-panel {
+  background: rgba(10, 14, 23, 0.55);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.screening-step-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent-cyan);
+  margin-bottom: 0.5rem;
+}
+
+.screening-meta-line {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 0.65rem;
+}
+
+.screening-subhead {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 0.75rem;
+}
+
+.screening-signature-text {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0.25rem 0 0.5rem;
+}
+
+.screening-drivers-list {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  padding-left: 1.15rem;
+  margin: 0;
+}
+
+.screening-prob-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.65rem 0 0.85rem;
+}
+
+.screening-prob-row {
+  display: grid;
+  grid-template-columns: 165px 1fr 48px;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.screening-prob-label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.screening-prob-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.screening-prob-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+  border-radius: 999px;
+}
+
+.screening-prob-val {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.screening-icd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  margin-top: 0.5rem;
+}
+
+.screening-icd-table th,
+.screening-icd-table td {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.45rem 0.5rem;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.screening-icd-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.screening-staging-note {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-left: 3px solid var(--accent-amber);
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--badge-warning-text);
+  font-size: 0.77rem;
+  line-height: 1.45;
+  border-radius: 4px;
+}
+
+.screening-vent-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.screening-vent-row:last-child {
+  border-bottom: none;
+}
+
+.screening-vent-settings {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}

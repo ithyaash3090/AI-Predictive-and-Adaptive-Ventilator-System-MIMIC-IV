@@ -50,6 +50,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         Safety & Guardrails
       </button>
+      <button class="nav-tab-btn" id="tab-btn-screening" onclick="switchTab('screening')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Patient Disease Breakdown
+      </button>
     </nav>
 
     <!-- Station Telemetry Indicator -->
@@ -534,6 +538,64 @@
             </ul>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 5: PATIENT RESPIRATORY SCREENING & DISEASE BREAKDOWN -->
+    <!-- ========================================== -->
+    <section id="pane-screening" class="tab-pane" aria-label="Patient Respiratory Screening and Disease Breakdown">
+      <div class="glass-card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+          <h2 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            Patient-ID Respiratory Screening &amp; Etiology Breakdown
+          </h2>
+          <span class="badge badge-cyan">Pure-Physiology Stage 1-3 Inference (Zero ICD Input)</span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1rem;">
+          Enter any MIMIC-IV patient <code>subject_id</code> to run leave-one-patient-out screening: Step 1 detects whether a respiratory condition exists purely from clinical vitals/ABGs/ventilator parameters, Step 2 elaborates the underlying respiratory syndrome vs. held-out ICD diagnoses, and Step 3 computes acute failure risk and bounded ventilator adjustments.
+        </p>
+
+        <div class="screening-controls-row">
+          <div class="screening-input-group">
+            <label for="screening-subject-input" class="select-label">Patient Subject ID:</label>
+            <input
+              type="number"
+              id="screening-subject-input"
+              class="screening-input"
+              list="screening-subject-list"
+              placeholder="e.g. 10026255"
+              value="10026255"
+              onkeydown="if (event.key === 'Enter') analyzePatientById()"
+            />
+            <datalist id="screening-subject-list"></datalist>
+            <button class="btn-primary" id="btn-analyze-patient" onclick="analyzePatientById()">
+              Analyze Patient
+            </button>
+          </div>
+
+          <div class="screening-presets" aria-label="Verified Patient Examples">
+            <span class="select-label">Quick Samples:</span>
+            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10026255)">
+              10026255 (Lung Neoplasm + ARF)
+            </button>
+            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10014729)">
+              10014729 (Asthma)
+            </button>
+            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10021938)">
+              10021938 (Non-Respiratory)
+            </button>
+          </div>
+        </div>
+
+        <div id="screening-status-banner" class="screening-status-banner" role="status" aria-live="polite">
+          Select or enter a patient Subject ID and click Analyze Patient to run pure-physiology Stage 1-3 breakdown.
+        </div>
+      </div>
+
+      <div id="screening-results-container" class="screening-results-container">
+        <!-- Dynamically populated by dashboard.js from /api/patient-diagnosis/{subject_id} -->
       </div>
     </section>
 
