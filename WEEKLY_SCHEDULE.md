@@ -137,22 +137,22 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 5: Patient-Level Validation & Baseline Modeling
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 5.1]` Build ROC curve and Precision-Recall curve generator module (`scripts/evaluation_metrics.py`).
-- **Thiyaa**: `[Task 5.2]` Design bedside patient profile header with PBW and admission details in `dashboard.html`.
-- **Mithun**: `[Task 5.3]` Build feature scaler and median imputer wrapper (`src/features/preprocessors.py`).
-- **Ithyaash**: `[Task 5.4]` Implement strict patient-level GroupKFold (k=5) evaluation harness in `src/models/trainer.py`.
+- **Manju**: `[Task 5.1]` Build ROC curve and Precision-Recall curve generator module (`scripts/evaluation_metrics.py`) *(Completed: GitHub Issue #116 / PR #131)*.
+- **Thiyaa**: `[Task 5.2]` Design bedside patient profile header with PBW and admission details in `dashboard.html` *(Completed: GitHub Issue #117 / PR #132)*.
+- **Mithun**: `[Task 5.3]` Build feature scaler and median imputer wrapper (`src/features/preprocessors.py`) *(Completed: GitHub Issue #118 / PR #130)*.
+- **Ithyaash**: `[Task 5.4]` Implement strict patient-level GroupKFold (k=5) evaluation harness in `src/models/trainer.py` *(Completed: GitHub Issue #119 / PR #128)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 5.5]` Build confusion matrix plotting script with customizable thresholds (`scripts/plot_confusion_matrix.py`).
-- **Thiyaa**: `[Task 5.6]` Integrate Chart.js time-series configuration for multi-parameter vitals rendering (`dashboard.js`).
-- **Mithun**: `[Task 5.7]` Script class imbalance distribution audit across validation folds (`scripts/audit_fold_balance.py`).
-- **Ithyaash**: `[Task 5.8]` Implement Logistic Regression (L2) clinical baseline model in `src/models/trainer.py`.
+- **Manju**: `[Task 5.5]` Build confusion matrix plotting script with customizable thresholds (`scripts/plot_confusion_matrix.py`) *(Completed: GitHub Issue #120 / PR #133)*.
+- **Thiyaa**: `[Task 5.6]` Integrate Chart.js time-series configuration for multi-parameter vitals rendering (`dashboard.js`) *(Completed: GitHub Issue #121 / PR #135)*.
+- **Mithun**: `[Task 5.7]` Script class imbalance distribution audit across validation folds (`scripts/audit_fold_balance.py`) *(Completed: GitHub Issue #122 / PR #136)*.
+- **Ithyaash**: `[Task 5.8]` Implement Logistic Regression (L2) clinical baseline model in `src/models/trainer.py` *(Completed: GitHub Issue #123 / PR #128)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 5.9]` Create baseline model performance markdown summary table (`outputs/baseline_report.md`).
-- **Thiyaa**: `[Task 5.10]` Style risk score progress bar and warning thresholds in `styles.css`.
-- **Mithun**: `[Task 5.11]` Script out-of-fold prediction aggregator and persistence helper (`scripts/save_predictions.py`).
-- **Ithyaash**: `[Task 5.12]` Implement Random Forest ensemble classifier with balanced subsampling in `src/models/trainer.py`.
+- **Manju**: `[Task 5.9]` Create baseline model performance markdown summary table (`outputs/baseline_report.md`) *(Completed: GitHub Issue #124 / PR #134)*.
+- **Thiyaa**: `[Task 5.10]` Style risk score progress bar and warning thresholds in `styles.css` *(Completed: GitHub Issue #125 / PR #138)*.
+- **Mithun**: `[Task 5.11]` Script out-of-fold prediction aggregator and persistence helper (`scripts/save_predictions.py`) *(Completed: GitHub Issue #126 / PR #137)*.
+- **Ithyaash**: `[Task 5.12]` Implement Random Forest ensemble classifier with balanced subsampling in `src/models/trainer.py` *(Completed: GitHub Issue #127 / PR #128)*.
 
 ---
 
