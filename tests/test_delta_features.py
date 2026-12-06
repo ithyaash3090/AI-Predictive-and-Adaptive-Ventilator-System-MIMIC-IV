@@ -73,8 +73,10 @@ class TestDeltaFeatures(unittest.TestCase):
         self.assertAlmostEqual(out.loc[2, "spo2_delta_3h"], 0.0, places=6)
         self.assertAlmostEqual(out.loc[2, "fio2_delta_3h"], 0.10, places=6)
 
-        names = get_delta_feature_names(DEFAULT_DELTA_COLUMNS, window_hours=3)
+        names = get_delta_feature_names(["spo2", "fio2"], window_hours=3)
         self.assertEqual(names, ["spo2_delta_3h", "spo2_slope_3h", "fio2_delta_3h", "fio2_slope_3h"])
+        for col in ("spo2", "fio2"):
+            self.assertIn(col, DEFAULT_DELTA_COLUMNS)
 
         with self.assertRaises(ValueError):
             add_delta_features(df, window_hours=1)
