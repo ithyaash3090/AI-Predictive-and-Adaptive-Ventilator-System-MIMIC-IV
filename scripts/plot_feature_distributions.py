@@ -32,7 +32,52 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.features.rolling import DEFAULT_ROLLING_COLUMNS, generate_rolling_features
+try:
+    from src.features.rolling import DEFAULT_ROLLING_COLUMNS, generate_rolling_features
+except ModuleNotFoundError:
+    DEFAULT_ROLLING_COLUMNS: Tuple[str, ...] = (
+        "spo2",
+        "heart_rate",
+        "respiratory_rate",
+        "pf_ratio",
+        "sf_ratio",
+        "driving_pressure",
+    )
+
+    def generate_rolling_features(
+        df: pd.DataFrame,
+        columns: Optional[List[str]] = None,
+        window_hours: int = 3,
+        min_periods: int = 1,
+        fillna_single_obs_std: bool = True,
+    ) -> pd.DataFrame:
+        """Fallback causal per-stay rolling mean/std generator when src.features.rolling is absent."""
+        if "stay_id" not in df.columns:
+            raise KeyError("Input DataFrame must contain 'stay_id' column.")
+        target_cols = list(columns) if columns is not None else list(DEFAULT_ROLLING_COLUMNS)
+        present_cols = [c for c in target_cols if c in df.columns]
+        result = df.copy()
+        if df.empty or not present_cols:
+            for col in present_cols:
+                result[f"{col}_roll{window_hours}h_mean"] = np.nan
+                result[f"{col}_roll{window_hours}h_std"] = np.nan
+            return result
+        sort_keys = ["stay_id", "hour_from_intime"] if "hour_from_intime" in df.columns else ["stay_id"]
+        sorted_df = df.sort_values(by=sort_keys, kind="mergesort")
+        for col in present_cols:
+            numeric_col = pd.to_numeric(sorted_df[col], errors="coerce")
+            rolled = numeric_col.groupby(sorted_df["stay_id"], sort=False).rolling(
+                window=window_hours,
+                min_periods=min_periods,
+            )
+            roll_mean = rolled.mean().droplevel(0)
+            roll_std = rolled.std(ddof=1).droplevel(0)
+            if fillna_single_obs_std:
+                single_obs_mask = roll_mean.notna() & roll_std.isna()
+                roll_std = roll_std.where(~single_obs_mask, 0.0)
+            result.loc[sorted_df.index, f"{col}_roll{window_hours}h_mean"] = roll_mean.values
+            result.loc[sorted_df.index, f"{col}_roll{window_hours}h_std"] = roll_std.values
+        return result
 
 DEFAULT_COHORT_CANDIDATES = [
     Path("outputs") / "respiratory_cohort.csv",

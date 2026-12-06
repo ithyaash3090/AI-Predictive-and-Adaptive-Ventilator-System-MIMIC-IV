@@ -30,11 +30,11 @@ if str(SCRIPTS_DIR) not in sys.path:
 from plot_feature_distributions import (
     compute_distribution_shifts,
     generate_markdown_report,
+    generate_rolling_features,
     render_feature_distributions,
     run_feature_distribution_analysis,
 )
 from run_quality_checks import EMOJI_PATTERN
-from src.features.rolling import generate_rolling_features
 
 
 class TestPlotFeatureDistributions(unittest.TestCase):
