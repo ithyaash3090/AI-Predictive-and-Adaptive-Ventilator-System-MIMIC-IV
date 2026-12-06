@@ -16,6 +16,13 @@ import pandas as pd
 DEFAULT_DELTA_COLUMNS: Tuple[str, ...] = (
     "spo2",
     "fio2",
+    "rox_index",
+    "driving_pressure",
+)
+
+ROX_DP_DELTA_COLUMNS: Tuple[str, ...] = (
+    "rox_index",
+    "driving_pressure",
 )
 
 
@@ -106,6 +113,27 @@ def add_delta_features(
         result[f"{col}_slope_{window_hours}h"] = slope_s.reindex(df.index)
 
     return result
+
+
+def add_rox_and_driving_pressure_deltas(
+    df: pd.DataFrame,
+    window_hours: int = 3,
+    stay_col: str = "stay_id",
+    time_col: str = "hour_from_intime",
+    fill_value: Optional[float] = 0.0,
+) -> pd.DataFrame:
+    """
+    Compute causal delta and hourly slope features specifically for ROX Index
+    and Driving Pressure using the shared delta/slope helper.
+    """
+    return add_delta_features(
+        df,
+        columns=ROX_DP_DELTA_COLUMNS,
+        window_hours=window_hours,
+        stay_col=stay_col,
+        time_col=time_col,
+        fill_value=fill_value,
+    )
 
 
 generate_delta_features = add_delta_features
