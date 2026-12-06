@@ -548,6 +548,61 @@ body {
   margin-top: 4px;
 }
 
+/* Horizontal Risk Score Progress Bar & Warning Threshold Markers */
+.risk-progress-track {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  overflow: visible;
+  margin-top: 0.75rem;
+}
+
+.risk-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 9999px;
+  background: var(--status-normal);
+  transition: width var(--transition-normal),
+              background-color var(--transition-normal),
+              box-shadow var(--transition-normal);
+}
+
+.risk-threshold-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--text-secondary);
+  border-radius: 1px;
+  pointer-events: none;
+  opacity: 0.85;
+  z-index: 2;
+}
+
+.risk-level-normal {
+  background: var(--status-normal);
+  box-shadow: 0 0 8px var(--badge-normal-glow);
+}
+
+.risk-level-guarded {
+  background: var(--status-supervised);
+  box-shadow: 0 0 8px rgba(0, 242, 254, 0.28);
+}
+
+.risk-level-warning {
+  background: var(--status-warning);
+  box-shadow: 0 0 10px var(--badge-warning-glow);
+}
+
+.risk-level-critical {
+  background: var(--status-critical);
+  box-shadow: 0 0 12px var(--badge-critical-glow);
+  animation: pulseCritical 1.8s infinite ease-in-out;
+}
+
 .lead-time-banner {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-card);
@@ -1083,8 +1138,13 @@ body {
   .badge-warning,
   .badge-critical,
   .badge-crimson,
-  .toast-critical {
+  .toast-critical,
+  .risk-level-critical {
     animation: none !important;
+  }
+
+  .risk-progress-fill {
+    transition: none !important;
   }
 }
 
