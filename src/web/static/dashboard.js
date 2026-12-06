@@ -386,38 +386,60 @@ function renderLongitudinalTelemetry(ts) {
 }
 
 function updateRiskGauge(risk) {
-  const percent = Math.round(risk * 100);
+  const numericRisk = typeof risk === "number" ? risk : parseFloat(risk);
+  const clampedRisk = Number.isFinite(numericRisk)
+    ? Math.min(1.0, Math.max(0.0, numericRisk))
+    : 0.0;
+  const percent = Math.round(clampedRisk * 100);
   const displayEl = document.getElementById("risk-score-display");
   const badgeEl = document.getElementById("risk-level-badge");
   const circleEl = document.getElementById("risk-circle-prog");
+  if (!displayEl || !badgeEl || !circleEl) return clampedRisk;
 
   displayEl.innerText = `${percent}%`;
 
   // Circumference of r=50 circle is ~314.15
-  const offset = 314.15 - (314.15 * risk);
+  const offset = 314.15 - (314.15 * clampedRisk);
   circleEl.style.strokeDashoffset = offset;
 
-  if (risk < 0.25) {
+  let statusLabel = "CRITICAL DETERIORATION";
+  if (clampedRisk < 0.25) {
+    statusLabel = "NORMAL";
     displayEl.style.color = "var(--badge-normal-text)";
     circleEl.style.stroke = "var(--badge-normal-text)";
     badgeEl.className = "badge badge-normal";
-    badgeEl.innerText = "NORMAL";
-  } else if (risk < 0.50) {
+    badgeEl.innerText = statusLabel;
+  } else if (clampedRisk < 0.50) {
+    statusLabel = "GUARDED";
     displayEl.style.color = "#3b82f6";
     circleEl.style.stroke = "#3b82f6";
     badgeEl.className = "badge badge-supervised";
-    badgeEl.innerText = "GUARDED";
-  } else if (risk < 0.75) {
+    badgeEl.innerText = statusLabel;
+  } else if (clampedRisk < 0.75) {
+    statusLabel = "HIGH RISK";
     displayEl.style.color = "var(--badge-warning-text)";
     circleEl.style.stroke = "var(--badge-warning-text)";
     badgeEl.className = "badge badge-warning";
-    badgeEl.innerText = "HIGH RISK";
+    badgeEl.innerText = statusLabel;
   } else {
     displayEl.style.color = "var(--badge-critical-text)";
     circleEl.style.stroke = "var(--badge-critical-text)";
     badgeEl.className = "badge badge-critical";
-    badgeEl.innerText = "CRITICAL DETERIORATION";
+    badgeEl.innerText = statusLabel;
   }
+
+  const gaugeContainer = displayEl.closest(".risk-circle-wrapper");
+  if (gaugeContainer) {
+    gaugeContainer.setAttribute("role", "progressbar");
+    gaugeContainer.setAttribute("aria-valuemin", "0");
+    gaugeContainer.setAttribute("aria-valuemax", "100");
+    gaugeContainer.setAttribute("aria-valuenow", String(percent));
+    gaugeContainer.setAttribute(
+      "aria-label",
+      `Predicted respiratory deterioration risk: ${percent}% (${statusLabel})`
+    );
+  }
+  return clampedRisk;
 }
 
 function renderRiskDrivers(step) {
