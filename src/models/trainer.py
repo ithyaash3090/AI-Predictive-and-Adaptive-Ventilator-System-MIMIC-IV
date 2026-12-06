@@ -253,8 +253,8 @@ def _apply_causal_rolling(
 ) -> pd.DataFrame:
     """Compute strictly causal stay-grouped rolling mean and std features."""
     try:
-        from src.features.rolling import add_rolling_features  # type: ignore
-        return add_rolling_features(df, columns=list(columns), window_hours=window_hours)
+        from src.features.rolling import generate_rolling_features  # type: ignore
+        return generate_rolling_features(df, columns=list(columns), window_hours=window_hours)
     except ImportError:
         pass
 
