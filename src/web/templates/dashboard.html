@@ -228,7 +228,7 @@
           </div>
 
           <!-- Time-Series Longitudinal Chart -->
-          <div class="glass-card chart-card">
+          <div class="glass-card chart-card" role="region" aria-label="Longitudinal Oxygenation and Airway Pressure Telemetry">
             <div class="card-header">
               <h2 class="card-title">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-blue);"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -238,8 +238,8 @@
                 Showing 0 to 48 Hours
               </div>
             </div>
-            <div class="canvas-wrapper">
-              <canvas id="patient-timeseries-chart"></canvas>
+            <div class="canvas-wrapper" role="region" aria-label="Longitudinal telemetry graph container">
+              <canvas id="patient-timeseries-chart" role="img" aria-label="Longitudinal SpO2, FiO2, PEEP, and Driving Pressure time-series chart">Loading longitudinal patient telemetry chart...</canvas>
             </div>
           </div>
 
@@ -381,13 +381,13 @@
 
       <!-- Curves & Feature Importance Grid -->
       <div class="charts-grid">
-        <div class="glass-card">
+        <div class="glass-card" role="region" aria-label="ROC and Precision-Recall Trajectories">
           <div class="card-header">
             <h2 class="card-title">ROC & Precision-Recall Trajectories</h2>
             <span class="badge badge-blue">Discriminative Power</span>
           </div>
-          <div class="canvas-wrapper" style="height: 280px;">
-            <canvas id="roc-chart"></canvas>
+          <div class="canvas-wrapper" style="height: 280px;" role="region" aria-label="ROC curve graph container">
+            <canvas id="roc-chart" role="img" aria-label="Model ROC and Precision-Recall curves chart">Loading model benchmark ROC curves...</canvas>
           </div>
         </div>
 
@@ -446,21 +446,21 @@
 
       <!-- Simulation Trajectory Chart -->
       <div class="charts-grid" style="margin-bottom: 1.5rem;">
-        <div class="glass-card">
+        <div class="glass-card" role="region" aria-label="Oxygen Saturation Simulation Comparison">
           <div class="card-header">
             <h2 class="card-title">Oxygen Saturation (SpO2): Fixed vs AI Adaptive</h2>
           </div>
-          <div class="canvas-wrapper" style="height: 260px;">
-            <canvas id="sim-spo2-chart"></canvas>
+          <div class="canvas-wrapper" style="height: 260px;" role="region" aria-label="Simulation SpO2 graph container">
+            <canvas id="sim-spo2-chart" role="img" aria-label="Simulated SpO2 trajectory comparing Fixed vs AI Adaptive ventilation">Loading SpO2 simulation trajectory chart...</canvas>
           </div>
         </div>
 
-        <div class="glass-card">
+        <div class="glass-card" role="region" aria-label="Driving Pressure Simulation Comparison">
           <div class="card-header">
             <h2 class="card-title">Driving Pressure (&Delta;P): Lung Strain Protection</h2>
           </div>
-          <div class="canvas-wrapper" style="height: 260px;">
-            <canvas id="sim-dp-chart"></canvas>
+          <div class="canvas-wrapper" style="height: 260px;" role="region" aria-label="Simulation Driving Pressure graph container">
+            <canvas id="sim-dp-chart" role="img" aria-label="Simulated Driving Pressure trajectory comparing Fixed vs AI Adaptive ventilation">Loading Driving Pressure simulation trajectory chart...</canvas>
           </div>
         </div>
       </div>
