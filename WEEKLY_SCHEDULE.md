@@ -116,22 +116,22 @@ This schedule defines the roadmap for the **AI-Powered Adaptive and Predictive V
 
 ### Week 4: Temporal Feature Engineering
 #### Slot 1 (Days 1–2)
-- **Manju**: `[Task 4.1]` Plot trend lines of vital signs for deteriorating vs non-deteriorating patient stays (`scripts/plot_stay_trajectories.py`).
-- **Thiyaa**: `[Task 4.2]` Create telemetry graph placeholder containers using Chart.js in `dashboard.html`.
-- **Mithun**: `[Task 4.3]` Implement 3-hour rolling mean and standard deviation feature generator (`src/features/rolling.py`).
-- **Ithyaash**: `[Task 4.4]` Design feature transformation pipeline architecture in `src/models/trainer.py`.
+- **Manju**: `[Task 4.1]` Plot trend lines of vital signs for deteriorating vs non-deteriorating patient stays (`scripts/plot_stay_trajectories.py`) *(Completed: GitHub Issue #94 / PR #108)*.
+- **Thiyaa**: `[Task 4.2]` Create telemetry graph placeholder containers using Chart.js in `dashboard.html` *(Completed: GitHub Issue #95 / PR #112)*.
+- **Mithun**: `[Task 4.3]` Implement 3-hour rolling mean and standard deviation feature generator (`src/features/rolling.py`) *(Completed: GitHub Issue #96 / PR #106)*.
+- **Ithyaash**: `[Task 4.4]` Design feature transformation pipeline architecture in `src/models/trainer.py` *(Completed: GitHub Issue #97 / PR #107)*.
 
 #### Slot 2 (Days 3–4)
-- **Manju**: `[Task 4.5]` Analyze distribution shifts between raw vitals and rolling aggregates (`scripts/plot_feature_distributions.py`).
-- **Thiyaa**: `[Task 4.6]` Implement SVG risk gauge component in `src/web/static/dashboard.js`.
-- **Mithun**: `[Task 4.7]` Implement 3-hour delta (slope/rate of change) features for SpO2 and FiO2 (`src/features/deltas.py`).
-- **Ithyaash**: `[Task 4.8]` Implement composite temporal feature assembler in `src/models/trainer.py`.
+- **Manju**: `[Task 4.5]` Analyze distribution shifts between raw vitals and rolling aggregates (`scripts/plot_feature_distributions.py`) *(Completed: GitHub Issue #98 / PR #109)*.
+- **Thiyaa**: `[Task 4.6]` Implement SVG risk gauge component in `src/web/static/dashboard.js` *(Completed: GitHub Issue #99 / PR #114)*.
+- **Mithun**: `[Task 4.7]` Implement 3-hour delta (slope/rate of change) features for SpO2 and FiO2 (`src/features/deltas.py`) *(Completed: GitHub Issue #100 / PR #110)*.
+- **Ithyaash**: `[Task 4.8]` Implement composite temporal feature assembler in `src/models/trainer.py` *(Completed: GitHub Issue #101 / PR #107)*.
 
 #### Slot 3 (Days 5–6)
-- **Manju**: `[Task 4.9]` Evaluate collinearity among rolling features and calculate Variance Inflation Factors (`scripts/vif_analysis.py`).
-- **Thiyaa**: `[Task 4.10]` Add real-time visual pulsing indicator for active ICU bed monitoring (`styles.css`).
-- **Mithun**: `[Task 4.11]` Integrate ROX Index and driving pressure delta calculations (`src/features/deltas.py`).
-- **Ithyaash**: `[Task 4.12]` Implement feature matrix validator and missing rate guards in `src/models/trainer.py`.
+- **Manju**: `[Task 4.9]` Evaluate collinearity among rolling features and calculate Variance Inflation Factors (`scripts/vif_analysis.py`) *(Completed: GitHub Issue #102 / PR #114)*.
+- **Thiyaa**: `[Task 4.10]` Add real-time visual pulsing indicator for active ICU bed monitoring (`styles.css`) *(Completed: GitHub Issue #103 / PR #114)*.
+- **Mithun**: `[Task 4.11]` Integrate ROX Index and driving pressure delta calculations (`src/features/deltas.py`) *(Completed: GitHub Issue #104 / PR #111)*.
+- **Ithyaash**: `[Task 4.12]` Implement feature matrix validator and missing rate guards in `src/models/trainer.py` *(Completed: GitHub Issue #105 / PR #107)*.
 
 ---
 
