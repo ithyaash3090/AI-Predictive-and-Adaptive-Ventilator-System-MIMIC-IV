@@ -654,11 +654,162 @@ class SklearnEstimatorWrapper(BaseModelEstimator):
             return np.column_stack([1.0 - preds, preds])
 
     def get_feature_importances(self) -> Optional[np.ndarray]:
-        if hasattr(self.estimator, "feature_importances_"):
-            return np.asarray(self.estimator.feature_importances_)
-        elif hasattr(self.estimator, "coef_"):
-            return np.asarray(self.estimator.coef_).ravel()
+        target = self.estimator.steps[-1][1] if hasattr(self.estimator, "steps") and self.estimator.steps else self.estimator
+        if hasattr(target, "feature_importances_"):
+            return np.asarray(target.feature_importances_)
+        elif hasattr(target, "coef_"):
+            return np.asarray(target.coef_).ravel()
         return None
+
+
+def build_logistic_baseline(
+    C: float = 1.0,
+    max_iter: int = 1000,
+    class_weight: Optional[Union[str, Dict[Any, float]]] = "balanced",
+    random_state: int = 42,
+) -> SklearnEstimatorWrapper:
+    """
+    Build L2-regularized Logistic Regression baseline wrapped with fold-isolated
+    median imputation and standard scaling.
+    """
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler", StandardScaler()),
+        (
+            "classifier",
+            LogisticRegression(
+                C=C,
+                penalty="l2",
+                max_iter=max_iter,
+                class_weight=class_weight,
+                random_state=random_state,
+            ),
+        ),
+    ])
+    return SklearnEstimatorWrapper(pipeline)
+
+
+def build_random_forest_baseline(
+    n_estimators: int = 200,
+    max_depth: Optional[int] = 8,
+    class_weight: Optional[Union[str, Dict[Any, float]]] = "balanced_subsample",
+    random_state: int = 42,
+    n_jobs: int = -1,
+) -> SklearnEstimatorWrapper:
+    """
+    Build Random Forest baseline classifier with balanced subsampling and
+    fold-isolated median imputation.
+    """
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import Pipeline
+
+    pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        (
+            "classifier",
+            RandomForestClassifier(
+                n_estimators=n_estimators,
+                max_depth=max_depth,
+                class_weight=class_weight,
+                random_state=random_state,
+                n_jobs=n_jobs,
+            ),
+        ),
+    ])
+    return SklearnEstimatorWrapper(pipeline)
+
+
+def evaluate_model_groupkfold(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str],
+    estimator_factory: Callable[[], BaseModelEstimator],
+    target_col: str = "target_deterioration_lead",
+    group_col: str = "subject_id",
+    n_splits: int = 5,
+    threshold: float = 0.5,
+    random_state: int = 42,
+) -> Dict[str, Any]:
+    """
+    Execute strict patient-level GroupKFold cross-validation for an estimator factory,
+    enforcing zero patient overlap per fold and returning FoldResult objects,
+    aggregated EvaluationMetrics, and aligned out-of-fold probabilities.
+    """
+    if target_col not in df.columns:
+        raise ValueError(f"Target column '{target_col}' missing from dataframe.")
+    if group_col not in df.columns:
+        raise ValueError(f"Group column '{group_col}' missing from dataframe.")
+
+    cols = list(feature_cols)
+    validate_feature_matrix(df, cols, raise_on_error=True)
+
+    splitter = PatientGroupKFoldSplitter(n_splits=n_splits, random_state=random_state)
+    evaluator = ClinicalMetricsEvaluator()
+    splits = splitter.split(df, group_col=group_col, n_splits=n_splits)
+
+    X = df[cols].to_numpy(dtype=float)
+    y = df[target_col].to_numpy(dtype=int)
+    oof_probs = np.zeros(len(df), dtype=float)
+    fold_results: List[FoldResult] = []
+
+    for fold_idx, (train_idx, val_idx) in enumerate(splits):
+        train_subjects = sorted(df.iloc[train_idx][group_col].unique().tolist())
+        val_subjects = sorted(df.iloc[val_idx][group_col].unique().tolist())
+        overlap = set(train_subjects).intersection(set(val_subjects))
+        if overlap:
+            raise AssertionError(f"Patient leakage detected in fold {fold_idx}: {overlap}")
+
+        estimator = estimator_factory()
+        if not isinstance(estimator, BaseModelEstimator):
+            raise TypeError(f"estimator_factory must return BaseModelEstimator, got {type(estimator)}")
+
+        estimator.fit(X[train_idx], y[train_idx])
+        raw_prob = estimator.predict_proba(X[val_idx])
+        prob_val = raw_prob[:, 1] if getattr(raw_prob, "ndim", 1) == 2 else np.asarray(raw_prob).ravel()
+        oof_probs[val_idx] = prob_val
+
+        fold_metrics = evaluator.evaluate(y[val_idx], prob_val, threshold=threshold)
+        fold_results.append(
+            FoldResult(
+                fold_index=fold_idx,
+                train_indices=train_idx,
+                val_indices=val_idx,
+                train_subjects=train_subjects,
+                val_subjects=val_subjects,
+                metrics=fold_metrics,
+            )
+        )
+
+    aurocs = [fr.metrics.auroc for fr in fold_results]
+    auprcs = [fr.metrics.auprc for fr in fold_results]
+    mean_metrics = EvaluationMetrics(
+        auroc=float(np.mean(aurocs)),
+        auroc_std=float(np.std(aurocs)),
+        auprc=float(np.mean(auprcs)),
+        auprc_std=float(np.std(auprcs)),
+        sensitivity=float(np.mean([fr.metrics.sensitivity for fr in fold_results])),
+        specificity=float(np.mean([fr.metrics.specificity for fr in fold_results])),
+        precision=float(np.mean([fr.metrics.precision for fr in fold_results])),
+        f1=float(np.mean([fr.metrics.f1 for fr in fold_results])),
+        brier=float(np.mean([fr.metrics.brier for fr in fold_results])),
+        true_positives=int(sum(fr.metrics.true_positives for fr in fold_results)),
+        false_positives=int(sum(fr.metrics.false_positives for fr in fold_results)),
+        true_negatives=int(sum(fr.metrics.true_negatives for fr in fold_results)),
+        false_negatives=int(sum(fr.metrics.false_negatives for fr in fold_results)),
+    )
+    oof_metrics = evaluator.evaluate(y, oof_probs, threshold=threshold)
+
+    return {
+        "mean_metrics": mean_metrics,
+        "oof_metrics": oof_metrics,
+        "fold_results": fold_results,
+        "oof_probabilities": oof_probs,
+    }
 
 
 class XGBoostEstimatorWrapper(BaseModelEstimator):
@@ -790,18 +941,13 @@ class RespiratoryPredictorSuite:
 
     def build_default_estimators(self) -> None:
         """Instantiate default clinical benchmark model suite."""
-        from sklearn.linear_model import LogisticRegression
-        from sklearn.ensemble import RandomForestClassifier
-
         self.register_estimator(
             "Logistic Regression",
-            SklearnEstimatorWrapper(LogisticRegression(max_iter=1000, random_state=self.config.random_state)),
+            build_logistic_baseline(random_state=self.config.random_state),
         )
         self.register_estimator(
             "Random Forest",
-            SklearnEstimatorWrapper(
-                RandomForestClassifier(n_estimators=100, max_depth=6, random_state=self.config.random_state)
-            ),
+            build_random_forest_baseline(random_state=self.config.random_state),
         )
         self.register_estimator(
             "LightGBM",
