@@ -12,7 +12,7 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Optional, Tuple, Type, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Type, Union
 
 import numpy as np
 import pandas as pd
@@ -112,6 +112,220 @@ class BenchmarkSummary:
         }
 
 
+@dataclass
+class FeatureValidationReport:
+    """Validation audit outcome for engineered clinical feature matrices."""
+    passed: bool
+    checked_feature_count: int
+    errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    missing_rates: Dict[str, float] = field(default_factory=dict)
+    constant_columns: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert validation report to dictionary."""
+        return asdict(self)
+
+
+FORBIDDEN_LEAKAGE_COLUMNS = frozenset({
+    "subject_id",
+    "stay_id",
+    "hadm_id",
+    "timestamp",
+    "gender",
+    "primary_respiratory_etiology",
+    "has_respiratory_failure",
+    "has_ards",
+    "has_pneumonia",
+    "has_copd",
+    "has_sepsis",
+    "total_diagnoses",
+    "is_respiratory_cohort",
+    "instant_deterioration",
+    "target_deterioration_lead",
+    "deterioration_next_4h",
+    "gt_is_respiratory",
+    "gt_respiratory_etiology",
+    "gt_etiology_group",
+})
+
+DEFAULT_ROLLING_SIGNALS = (
+    "spo2",
+    "heart_rate",
+    "respiratory_rate",
+    "pf_ratio",
+    "sf_ratio",
+    "driving_pressure",
+)
+
+DEFAULT_DELTA_SIGNALS = (
+    "spo2",
+    "fio2",
+    "rox_index",
+    "driving_pressure",
+)
+
+
+def is_forbidden_feature(col_name: str, extra_forbidden: Optional[Iterable[str]] = None) -> bool:
+    """Return True if column name represents metadata, ICD leakage, or target labels."""
+    if col_name in FORBIDDEN_LEAKAGE_COLUMNS:
+        return True
+    if col_name.startswith(("has_", "gt_")):
+        return True
+    if extra_forbidden is not None and col_name in set(extra_forbidden):
+        return True
+    return False
+
+
+def validate_feature_matrix(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str],
+    max_missing_rate: float = 0.95,
+    extra_forbidden: Optional[Iterable[str]] = None,
+    fail_on_constant: bool = False,
+    raise_on_error: bool = True,
+) -> FeatureValidationReport:
+    """
+    Validate engineered feature matrix against leakage, non-numeric dtypes,
+    infinite values, excessive missing rates, and zero-variance columns.
+    """
+    errors: List[str] = []
+    warnings_list: List[str] = []
+    missing_rates: Dict[str, float] = {}
+    constant_columns: List[str] = []
+
+    if df.empty:
+        errors.append("Input dataframe is empty.")
+    cols = list(feature_cols)
+    if not cols:
+        errors.append("Feature column list is empty.")
+
+    for col in cols:
+        if is_forbidden_feature(col, extra_forbidden=extra_forbidden):
+            errors.append(f"Forbidden leakage/meta column in feature matrix: '{col}'.")
+            continue
+        if col not in df.columns:
+            errors.append(f"Missing expected feature column: '{col}'.")
+            continue
+
+        series = df[col]
+        if not pd.api.types.is_numeric_dtype(series):
+            errors.append(f"Non-numeric dtype for feature '{col}': {series.dtype}.")
+            continue
+
+        arr = series.to_numpy(dtype=float, copy=False)
+        if np.isinf(arr).any():
+            errors.append(f"Infinite values (+/-inf) detected in feature '{col}'.")
+
+        miss_rate = float(series.isna().mean()) if len(series) > 0 else 1.0
+        missing_rates[col] = round(miss_rate, 6)
+        if miss_rate > max_missing_rate:
+            errors.append(
+                f"Feature '{col}' missing rate {miss_rate:.3f} exceeds max_missing_rate={max_missing_rate:.3f}."
+            )
+
+        if series.nunique(dropna=True) <= 1:
+            constant_columns.append(col)
+            msg = f"Constant / zero-variance feature detected: '{col}'."
+            if fail_on_constant:
+                errors.append(msg)
+            else:
+                warnings_list.append(msg)
+
+    report = FeatureValidationReport(
+        passed=len(errors) == 0,
+        checked_feature_count=len(cols),
+        errors=errors,
+        warnings=warnings_list,
+        missing_rates=missing_rates,
+        constant_columns=constant_columns,
+    )
+    if raise_on_error and not report.passed:
+        raise ValueError("Feature matrix validation failed: " + "; ".join(report.errors))
+    return report
+
+
+def _apply_causal_rolling(
+    df: pd.DataFrame,
+    stay_col: str,
+    columns: Sequence[str],
+    window_hours: int,
+) -> pd.DataFrame:
+    """Compute strictly causal stay-grouped rolling mean and std features."""
+    try:
+        from src.features.rolling import generate_rolling_features  # type: ignore
+        return generate_rolling_features(df, columns=list(columns), window_hours=window_hours)
+    except ImportError:
+        pass
+
+    out = df.copy()
+    grouped = out.groupby(stay_col, sort=False)
+    for col in columns:
+        if col not in out.columns:
+            continue
+        roll = grouped[col].rolling(window=window_hours, min_periods=1)
+        out[f"{col}_roll{window_hours}h_mean"] = roll.mean().reset_index(level=0, drop=True)
+        out[f"{col}_roll{window_hours}h_std"] = roll.std(ddof=0).fillna(0.0).reset_index(level=0, drop=True)
+    return out
+
+
+def _apply_causal_deltas(
+    df: pd.DataFrame,
+    stay_col: str,
+    time_col: str,
+    columns: Sequence[str],
+    window_hours: int,
+) -> pd.DataFrame:
+    """Compute strictly causal stay-grouped delta and hourly rate-of-change slopes."""
+    try:
+        from src.features.deltas import add_delta_features  # type: ignore
+        return add_delta_features(df, columns=list(columns), window_hours=window_hours)
+    except ImportError:
+        pass
+
+    out = df.copy()
+    lag = max(1, int(window_hours) - 1)
+    grouped = out.groupby(stay_col, sort=False)
+    dt = grouped[time_col].diff(periods=lag) if time_col in out.columns else pd.Series(float(lag), index=out.index)
+
+    for col in columns:
+        if col not in out.columns:
+            continue
+        delta = grouped[col].diff(periods=lag)
+        safe_dt = dt.where(dt > 0, np.nan)
+        out[f"{col}_delta_{window_hours}h"] = delta.fillna(0.0)
+        out[f"{col}_slope_{window_hours}h"] = (delta / safe_dt).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    return out
+
+
+def assemble_temporal_features(
+    df: pd.DataFrame,
+    stay_col: str = "stay_id",
+    time_col: str = "hour_from_intime",
+    rolling_cols: Optional[Sequence[str]] = None,
+    delta_cols: Optional[Sequence[str]] = None,
+    window_hours: int = 3,
+) -> pd.DataFrame:
+    """
+    Assemble raw clinical signals with causal stay-grouped rolling statistics
+    and rate-of-change delta/slope features without crossing ICU stay boundaries.
+    """
+    if df.empty:
+        return df.copy()
+    if stay_col not in df.columns:
+        raise ValueError(f"Required stay grouping column '{stay_col}' missing from dataframe.")
+
+    sort_cols = [stay_col, time_col] if time_col in df.columns else [stay_col]
+    ordered = df.sort_values(sort_cols, kind="mergesort").copy()
+
+    r_cols = [c for c in (rolling_cols or DEFAULT_ROLLING_SIGNALS) if c in ordered.columns]
+    d_cols = [c for c in (delta_cols or DEFAULT_DELTA_SIGNALS) if c in ordered.columns]
+
+    enriched = _apply_causal_rolling(ordered, stay_col=stay_col, columns=r_cols, window_hours=window_hours)
+    enriched = _apply_causal_deltas(enriched, stay_col=stay_col, time_col=time_col, columns=d_cols, window_hours=window_hours)
+    return enriched.loc[df.index].copy()
+
+
 # =====================================================================
 # Abstract Pipeline Interfaces
 # =====================================================================
@@ -132,6 +346,110 @@ class BaseFeatureExtractor(ABC):
     def fit_transform(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
         """Fit extractor and transform dataframe in a single step."""
         return self.fit(df).transform(df)
+
+
+class FeatureTransformationPipeline(BaseFeatureExtractor):
+    """
+    Modular, leakage-guarded feature transformation pipeline supporting custom
+    transformation steps, optional temporal assembly, and schema validation.
+    """
+
+    def __init__(
+        self,
+        steps: Optional[Sequence[Callable[[pd.DataFrame], pd.DataFrame]]] = None,
+        feature_cols: Optional[Sequence[str]] = None,
+        include_temporal: bool = False,
+        window_hours: int = 3,
+        max_missing_rate: float = 0.95,
+        drop_constant: bool = True,
+        extra_forbidden: Optional[Iterable[str]] = None,
+        stay_column: str = "stay_id",
+        time_column: str = "hour_from_intime",
+    ):
+        self.steps = list(steps) if steps is not None else []
+        self.feature_cols = list(feature_cols) if feature_cols is not None else None
+        self.include_temporal = include_temporal
+        self.window_hours = window_hours
+        self.max_missing_rate = max_missing_rate
+        self.drop_constant = drop_constant
+        self.extra_forbidden = set(extra_forbidden) if extra_forbidden is not None else set()
+        self.stay_column = stay_column
+        self.time_column = time_column
+        self.selected_features_: List[str] = []
+        self.validation_report_: Optional[FeatureValidationReport] = None
+        self.is_fitted_: bool = False
+
+    def _run_steps(self, df: pd.DataFrame) -> pd.DataFrame:
+        working = df.copy()
+        if self.include_temporal:
+            working = assemble_temporal_features(
+                working,
+                stay_col=self.stay_column,
+                time_col=self.time_column,
+                window_hours=self.window_hours,
+            )
+        for step_fn in self.steps:
+            working = step_fn(working)
+        return working
+
+    def fit(self, df: pd.DataFrame) -> "FeatureTransformationPipeline":
+        """Fit pipeline on training dataframe and validate eligible feature columns."""
+        working = self._run_steps(df)
+        if self.feature_cols is not None:
+            candidates = list(self.feature_cols)
+        else:
+            candidates = [
+                col for col in working.select_dtypes(include=[np.number]).columns
+                if not is_forbidden_feature(col, extra_forbidden=self.extra_forbidden)
+            ]
+
+        report = validate_feature_matrix(
+            working,
+            candidates,
+            max_missing_rate=self.max_missing_rate,
+            extra_forbidden=self.extra_forbidden,
+            fail_on_constant=False,
+            raise_on_error=True,
+        )
+        if self.drop_constant and report.constant_columns:
+            const_set = set(report.constant_columns)
+            candidates = [c for c in candidates if c not in const_set]
+            report = validate_feature_matrix(
+                working,
+                candidates,
+                max_missing_rate=self.max_missing_rate,
+                extra_forbidden=self.extra_forbidden,
+                fail_on_constant=True,
+                raise_on_error=True,
+            )
+
+        self.selected_features_ = candidates
+        self.validation_report_ = report
+        self.is_fitted_ = True
+        return self
+
+    def transform(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
+        """Apply fitted transformations deterministically and validate output matrix."""
+        if not self.is_fitted_:
+            raise RuntimeError("FeatureTransformationPipeline must be fitted before calling transform().")
+        working = self._run_steps(df)
+        validate_feature_matrix(
+            working,
+            self.selected_features_,
+            max_missing_rate=self.max_missing_rate,
+            extra_forbidden=self.extra_forbidden,
+            fail_on_constant=False,
+            raise_on_error=True,
+        )
+        return working, list(self.selected_features_)
+
+
+class TemporalFeatureAssembler(FeatureTransformationPipeline):
+    """Preconfigured FeatureTransformationPipeline enabling causal temporal assembly."""
+
+    def __init__(self, **kwargs: Any):
+        kwargs.setdefault("include_temporal", True)
+        super().__init__(**kwargs)
 
 
 class BaseModelEstimator(ABC):
@@ -437,6 +755,7 @@ class RespiratoryPredictorSuite:
         config: Optional[TrainingConfig] = None,
         data_path: str = "outputs/processed_mimic_cohort.csv",
         output_dir: str = "outputs/models",
+        feature_pipeline: Optional[BaseFeatureExtractor] = None,
     ):
         if config is not None:
             self.config = config
@@ -444,6 +763,7 @@ class RespiratoryPredictorSuite:
             self.config = TrainingConfig(data_path=data_path, output_dir=output_dir)
 
         self.feature_names: List[str] = []
+        self.feature_pipeline: Optional[BaseFeatureExtractor] = feature_pipeline
         self.estimators: Dict[str, BaseModelEstimator] = {}
         self.evaluator: BaseMetricsEvaluator = ClinicalMetricsEvaluator()
         self.splitter: BaseCrossValidationSplitter = PatientGroupKFoldSplitter(
@@ -494,16 +814,24 @@ class RespiratoryPredictorSuite:
 
     def prepare_features(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
         """
-        Interface for temporal feature engineering.
-        Full implementation to be provided in Phase 2 feature engineering tasks.
+        Execute feature transformation pipeline and strict leakage filtering.
         """
         logger.info("Preparing feature set according to pipeline contract.")
-        # If feature columns are specified in config, select them; else return current numeric columns
-        target_col = self.config.target_column
-        meta_cols = {self.config.group_column, self.config.stay_column, target_col}
-        feature_cols = [c for c in df.select_dtypes(include=[np.number]).columns if c not in meta_cols]
+        if self.feature_pipeline is not None:
+            prepared_df, feature_cols = self.feature_pipeline.fit_transform(df)
+            self.feature_names = feature_cols
+            return prepared_df, feature_cols
+
+        pipeline = FeatureTransformationPipeline(
+            feature_cols=self.config.feature_set,
+            drop_constant=False,
+            extra_forbidden={self.config.target_column, self.config.group_column, self.config.stay_column},
+            stay_column=self.config.stay_column,
+            time_column=self.config.time_column,
+        )
+        prepared_df, feature_cols = pipeline.fit_transform(df)
         self.feature_names = feature_cols
-        return df, feature_cols
+        return prepared_df, feature_cols
 
     def train_and_benchmark(self, n_splits: Optional[int] = None) -> Dict[str, Any]:
         """
