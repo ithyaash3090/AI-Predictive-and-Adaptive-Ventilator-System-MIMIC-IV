@@ -128,14 +128,46 @@
             </div>
           </div>
 
-          <div style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 0.75rem;">
-            <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.5rem;">
-              Top Clinical Risk Drivers:
-            </div>
-            <div id="patient-risk-drivers" style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem;">
+          <section class="clinical-drivers-panel" id="clinical-drivers-panel" role="region" aria-label="Clinical Feature Drivers Breakdown">
+            <header class="clinical-drivers-header">
+              <h3 class="clinical-drivers-title">Top Clinical Risk Drivers</h3>
+              <span class="badge badge-supervised badge-sm">Feature Contribution</span>
+            </header>
+
+            <div id="patient-risk-drivers" class="drivers-live-summary" aria-live="polite">
               <!-- Populated via JS -->
             </div>
-          </div>
+
+            <ol class="drivers-breakdown-list" id="clinical-drivers-breakdown" aria-label="Ranked physiological feature contributions">
+              <li class="driver-row" data-driver-rank="1">
+                <span class="driver-rank">#1</span>
+                <span class="driver-feature-name">SpO2 / FiO2 Ratio</span>
+                <span class="driver-current-value">274 mmHg eq.</span>
+                <div class="driver-contribution-track" role="progressbar" aria-label="SpO2 to FiO2 ratio relative contribution" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78">
+                  <div class="driver-contribution-fill driver-fill-critical" style="width: 78%;"></div>
+                </div>
+                <span class="driver-direction direction-elevating">INCREASES RISK</span>
+              </li>
+              <li class="driver-row" data-driver-rank="2">
+                <span class="driver-rank">#2</span>
+                <span class="driver-feature-name">Driving Pressure (DeltaP)</span>
+                <span class="driver-current-value">11.0 cmH2O</span>
+                <div class="driver-contribution-track" role="progressbar" aria-label="Driving pressure relative contribution" aria-valuemin="0" aria-valuemax="100" aria-valuenow="54">
+                  <div class="driver-contribution-fill driver-fill-warning" style="width: 54%;"></div>
+                </div>
+                <span class="driver-direction direction-elevating">ELEVATED STRAIN</span>
+              </li>
+              <li class="driver-row" data-driver-rank="3">
+                <span class="driver-rank">#3</span>
+                <span class="driver-feature-name">ROX Index</span>
+                <span class="driver-current-value">15.2</span>
+                <div class="driver-contribution-track" role="progressbar" aria-label="ROX index relative contribution" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36">
+                  <div class="driver-contribution-fill driver-fill-normal" style="width: 36%;"></div>
+                </div>
+                <span class="driver-direction direction-protective">PROTECTIVE</span>
+              </li>
+            </ol>
+          </section>
         </div>
 
         <!-- Center Column: Telemetry Readings & Longitudinal Vitals Graph -->

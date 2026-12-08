@@ -615,6 +615,146 @@ body {
   margin-top: 0.75rem;
 }
 
+/* Clinical Drivers Breakdown Panel */
+.clinical-drivers-panel {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.clinical-drivers-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.clinical-drivers-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.drivers-live-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.drivers-breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.driver-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  grid-template-areas:
+    "rank name value"
+    "rank track direction";
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.driver-rank {
+  grid-area: rank;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.driver-feature-name {
+  grid-area: name;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.driver-current-value {
+  grid-area: value;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.driver-contribution-track {
+  grid-area: track;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.driver-contribution-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width var(--transition-normal);
+}
+
+.driver-fill-critical {
+  background: var(--status-critical);
+}
+
+.driver-fill-warning {
+  background: var(--status-warning);
+}
+
+.driver-fill-normal {
+  background: var(--status-normal);
+}
+
+.driver-direction {
+  grid-area: direction;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+
+.direction-elevating {
+  color: var(--badge-critical-text);
+}
+
+.direction-protective {
+  color: var(--badge-normal-text);
+}
+
+@media (max-width: 576px) {
+  .driver-row {
+    grid-template-columns: 24px 1fr;
+    grid-template-areas:
+      "rank name"
+      "rank value"
+      "rank track"
+      "rank direction";
+  }
+
+  .driver-current-value,
+  .driver-direction {
+    text-align: left;
+  }
+}
+
 /* Telemetry Grid */
 .telemetry-grid {
   display: grid;
@@ -1142,7 +1282,8 @@ body {
     animation: none !important;
   }
 
-  .risk-progress-fill {
+  .risk-progress-fill,
+  .driver-contribution-fill {
     transition: none !important;
   }
 }
