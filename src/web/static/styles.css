@@ -492,9 +492,9 @@ body {
 
 .risk-circle-wrapper {
   position: relative;
-  width: 160px;
-  height: 160px;
-  margin-bottom: 1rem;
+  width: 146px;
+  height: 146px;
+  margin-bottom: 0.85rem;
 }
 
 .risk-svg {
@@ -506,12 +506,12 @@ body {
 .risk-svg-bg {
   fill: none;
   stroke: rgba(255, 255, 255, 0.08);
-  stroke-width: 12;
+  stroke-width: 8;
 }
 
 .risk-svg-prog {
   fill: none;
-  stroke-width: 12;
+  stroke-width: 8;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.8s ease, stroke 0.4s ease;
 }
@@ -527,9 +527,9 @@ body {
 }
 
 .risk-percent {
-  font-family: var(--font-heading);
-  font-size: 2.2rem;
-  font-weight: 800;
+  font-family: var(--font-main);
+  font-size: 2rem;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -599,14 +599,15 @@ body {
 .lead-time-banner {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-card);
-  border-radius: 8px;
-  padding: 0.5rem 0.8rem;
+  border-radius: 6px;
+  padding: 0.55rem 0.85rem;
   width: 100%;
   font-size: 0.8rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 0.75rem;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
 }
 
 /* Telemetry Grid */

@@ -563,19 +563,23 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "SpO2 (%)",
           data: spo2Data,
-          borderColor: "#00f2fe",
-          backgroundColor: "rgba(0, 242, 254, 0.08)",
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0.08)",
           borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
           yAxisID: "y",
-          tension: 0.3,
+          tension: 0.25,
           spanGaps: true
         },
         {
           label: "FiO2 (%)",
           data: fio2Percent,
-          borderColor: "#3b82f6",
-          borderWidth: 2,
+          borderColor: "#60a5fa",
+          borderWidth: 1.75,
           borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
           yAxisID: "y",
           tension: 0.2,
           spanGaps: true
@@ -583,17 +587,21 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "PEEP (cmH2O)",
           data: peepData,
-          borderColor: "#8b5cf6",
+          borderColor: "#a78bfa",
           borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
           yAxisID: "y1",
-          tension: 0.2,
+          tension: 0.15,
           spanGaps: true
         },
         {
           label: "Driving Pressure (cmH2O)",
           data: dpData,
-          borderColor: "#ef4444",
+          borderColor: "#f87171",
           borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
           yAxisID: "y1",
           tension: 0.2,
           spanGaps: true
@@ -605,26 +613,41 @@ function buildTimeseriesChartConfig(timeseries) {
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: { labels: { color: "#94a3b8", font: { size: 11 } } },
+        legend: {
+          labels: {
+            color: "#94a3b8",
+            font: { size: 11 },
+            usePointStyle: true,
+            pointStyle: "line",
+            boxWidth: 22,
+            padding: 16
+          }
+        },
         tooltip: { mode: "index", intersect: false }
       },
       scales: {
-        x: { ticks: { color: "#64748b", maxTicksLimit: 12 }, grid: { color: "rgba(255,255,255,0.03)" } },
+        x: {
+          ticks: { color: "#8494ab", maxTicksLimit: 9, maxRotation: 0 },
+          grid: { display: false },
+          border: { color: "rgba(255,255,255,0.08)" }
+        },
         y: {
           position: "left",
           min: 60,
           max: 100,
-          ticks: { color: "#00f2fe" },
-          grid: { color: "rgba(255,255,255,0.04)" },
-          title: { display: true, text: "Oxygenation (%)", color: "#00f2fe" }
+          ticks: { color: "#38bdf8", stepSize: 10 },
+          grid: { color: "rgba(255,255,255,0.05)" },
+          border: { display: false },
+          title: { display: true, text: "Oxygenation (%)", color: "#38bdf8" }
         },
         y1: {
           position: "right",
           min: 0,
           max: 30,
-          ticks: { color: "#ef4444" },
+          ticks: { color: "#f87171", stepSize: 5 },
           grid: { drawOnChartArea: false },
-          title: { display: true, text: "Pressures (cmH2O)", color: "#ef4444" }
+          border: { display: false },
+          title: { display: true, text: "Pressures (cmH2O)", color: "#f87171" }
         }
       }
     }
@@ -635,6 +658,14 @@ function renderChart(timeseries) {
   const canvasEl = document.getElementById("patient-timeseries-chart");
   if (!canvasEl) return null;
   const ctx = canvasEl.getContext("2d");
+
+  const durationTagEl = document.getElementById("monitoring-duration-tag");
+  if (durationTagEl && Array.isArray(timeseries) && timeseries.length > 0) {
+    const firstHr = timeseries[0] && timeseries[0].hour_from_intime != null ? timeseries[0].hour_from_intime : 0;
+    const lastRow = timeseries[timeseries.length - 1];
+    const lastHr = lastRow && lastRow.hour_from_intime != null ? lastRow.hour_from_intime : timeseries.length - 1;
+    durationTagEl.innerText = `Showing Hr ${firstHr} to Hr ${lastHr} (${timeseries.length}h)`;
+  }
 
   const existingTimeseriesChart = dashboardState.getState().charts.timeseriesChart;
   if (existingTimeseriesChart && typeof existingTimeseriesChart.destroy === "function") {
