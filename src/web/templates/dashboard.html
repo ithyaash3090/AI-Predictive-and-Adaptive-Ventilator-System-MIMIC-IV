@@ -22,13 +22,13 @@
   <header class="header-bar">
     <div class="brand-section">
       <div class="brand-icon">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #0a0e17;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff;">
           <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">VENT-AI PREDICTIVE STATION</h1>
-        <div class="brand-subtitle">Adaptive Ventilation Support System • MIMIC-IV ICU Cohort</div>
+        <h1 class="brand-title">ICU VENTILATION MONITOR</h1>
+        <div class="brand-subtitle">MIMIC-IV Clinical Telemetry &amp; Bounded Control</div>
       </div>
     </div>
 
@@ -114,16 +114,18 @@
               </svg>
               <div class="risk-circle-text">
                 <span id="risk-score-display" class="risk-percent" style="color: #10b981;">20%</span>
-                <span id="risk-level-badge" class="badge badge-emerald" style="margin-top: 4px;">NORMAL</span>
+                <span class="risk-label">RISK</span>
               </div>
             </div>
+
+            <span id="risk-level-badge" class="badge badge-emerald" style="margin-bottom: 0.75rem;">NORMAL</span>
 
             <div style="font-size: 0.82rem; color: var(--text-secondary); max-width: 260px;">
               Predicted probability of respiratory deterioration in next <strong style="color: #fff;">4-6 hours</strong>.
             </div>
 
             <div class="lead-time-banner">
-              <span style="color: var(--text-muted);">Early Warning Window:</span>
+              <span style="color: var(--text-muted);">Early Warning Window</span>
               <strong style="color: var(--accent-cyan); font-family: var(--font-mono);">3.83 Hours Lead</strong>
             </div>
           </div>
