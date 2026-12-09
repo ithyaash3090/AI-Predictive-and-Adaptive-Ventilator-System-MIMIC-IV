@@ -205,6 +205,95 @@ body {
   color: var(--text-secondary);
 }
 
+.alert-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--transition-fast),
+              background-color var(--transition-fast),
+              color var(--transition-fast);
+}
+
+.alert-sound-btn:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.alert-sound-btn.sound-enabled {
+  border-color: var(--accent-cyan);
+  background: rgba(0, 242, 254, 0.12);
+  color: var(--accent-cyan);
+}
+
+/* Dynamic Visual Alarm Banner */
+.alarm-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.1rem;
+  margin-bottom: 1.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--status-critical);
+  background: var(--badge-critical-bg);
+  color: var(--text-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.alarm-banner.alarm-hidden {
+  display: none;
+}
+
+.alarm-banner.alarm-banner-warning {
+  border-color: var(--status-warning);
+  background: var(--badge-warning-bg);
+}
+
+.alarm-banner.alarm-banner-critical {
+  border-color: var(--status-critical);
+  background: var(--badge-critical-bg);
+  animation: pulseCritical 1.8s infinite ease-in-out;
+}
+
+.alarm-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.alarm-banner-text {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.alarm-dismiss-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.alarm-dismiss-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--border-hover);
+}
+
 .pulse-indicator {
   width: 10px;
   height: 10px;
@@ -1138,7 +1227,8 @@ body {
   .badge-critical,
   .badge-crimson,
   .toast-critical,
-  .risk-level-critical {
+  .risk-level-critical,
+  .alarm-banner-critical {
     animation: none !important;
   }
 
