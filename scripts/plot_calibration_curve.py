@@ -194,32 +194,23 @@ def evaluate_cohort_calibrations(
     # Include LightGBM and XGBoost if available in environment
     try:
         LightGBMEstimatorWrapper(n_estimators=100, max_depth=5, random_state=random_state)
-        factories["LightGBM"] = lambda: SklearnEstimatorWrapper(
-            Pipeline([
-                ("imputer", SimpleImputer(strategy="median")),
-                (
-                    "classifier",
-                    LightGBMEstimatorWrapper(
-                        n_estimators=100, max_depth=5, learning_rate=0.05, random_state=random_state
-                    ).estimator,
-                ),
-            ])
+        factories["LightGBM"] = lambda: LightGBMEstimatorWrapper(
+            n_estimators=100,
+            max_depth=5,
+            learning_rate=0.05,
+            early_stopping_rounds=None,
+            random_state=random_state,
         )
     except ImportError:
         pass
 
     try:
         XGBoostEstimatorWrapper(n_estimators=100, max_depth=4, random_state=random_state)
-        factories["XGBoost"] = lambda: SklearnEstimatorWrapper(
-            Pipeline([
-                ("imputer", SimpleImputer(strategy="median")),
-                (
-                    "classifier",
-                    XGBoostEstimatorWrapper(
-                        n_estimators=100, max_depth=4, learning_rate=0.05, random_state=random_state
-                    ).estimator,
-                ),
-            ])
+        factories["XGBoost"] = lambda: XGBoostEstimatorWrapper(
+            n_estimators=100,
+            max_depth=4,
+            learning_rate=0.05,
+            random_state=random_state,
         )
     except ImportError:
         pass
