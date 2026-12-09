@@ -597,10 +597,10 @@ body {
 }
 
 .lead-time-banner {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-card);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  padding: 0.55rem 0.85rem;
+  padding: 0.65rem 0.85rem;
   width: 100%;
   font-size: 0.8rem;
   display: flex;
@@ -608,6 +608,65 @@ body {
   align-items: center;
   gap: 0.75rem;
   margin-top: 0.85rem;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.lead-time-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.lead-time-title {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.lead-time-badge {
+  font-size: 0.68rem;
+  padding: 0.14rem 0.45rem;
+}
+
+.lead-time-countdown-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+}
+
+.lead-time-countdown {
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.lead-time-subtext {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.lead-time-banner.lead-time-normal {
+  border-color: var(--badge-normal-border);
+}
+
+.lead-time-banner.lead-time-guarded {
+  border-color: var(--badge-supervised-border);
+}
+
+.lead-time-banner.lead-time-warning {
+  border-color: var(--badge-warning-border);
+  background: var(--badge-warning-bg);
+}
+
+.lead-time-banner.lead-time-critical {
+  border-color: var(--badge-critical-border);
+  background: var(--badge-critical-bg);
 }
 
 /* Clinical Drivers Breakdown Panel */

@@ -358,9 +358,10 @@ function renderLongitudinalTelemetry(ts) {
     plateau_pressure: computedPlateau,
   });
 
-  // 3. Predictive Risk Gauge
+  // 3. Predictive Risk Gauge & Early Warning Lead-Time Banner
   const risk = currentStep.predicted_risk_xgb != null ? currentStep.predicted_risk_xgb : 0.20;
   updateRiskGauge(risk);
+  updateLeadTimeBadge(risk, ts, currentIdx);
 
   // 3. Clinical Risk Drivers
   renderRiskDrivers(currentStep);
@@ -1288,6 +1289,123 @@ function renderPatientDiagnosisReport(report) {
   });
 }
 
+function getLeadTimeUrgencyState(risk) {
+  const safeRisk = clampRiskProbability(risk);
+  if (safeRisk >= 0.75) {
+    return {
+      key: "CRITICAL",
+      label: "IMMINENT WINDOW",
+      bannerClass: "lead-time-critical",
+      badgeClass: "badge-critical",
+      accentColor: "var(--status-critical)",
+    };
+  }
+  if (safeRisk >= 0.50) {
+    return {
+      key: "HIGH RISK",
+      label: "ELEVATED ALERT",
+      bannerClass: "lead-time-warning",
+      badgeClass: "badge-warning",
+      accentColor: "var(--status-warning)",
+    };
+  }
+  if (safeRisk >= 0.25) {
+    return {
+      key: "GUARDED",
+      label: "WATCH WINDOW",
+      bannerClass: "lead-time-guarded",
+      badgeClass: "badge-cyan",
+      accentColor: "var(--accent-cyan)",
+    };
+  }
+  return {
+    key: "NORMAL",
+    label: "STABLE WINDOW",
+    bannerClass: "lead-time-normal",
+    badgeClass: "badge-emerald",
+    accentColor: "var(--status-normal)",
+  };
+}
+
+function formatLeadTimeCountdown(totalMinutes) {
+  const numeric = typeof totalMinutes === "number" ? totalMinutes : parseFloat(totalMinutes);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return "0m";
+  }
+  const rounded = Math.round(numeric);
+  if (rounded < 60) {
+    return `${rounded}m`;
+  }
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  return `${hours}h ${String(mins).padStart(2, "0")}m`;
+}
+
+function computeEstimatedLeadTimeMinutes(risk, ts = null, currentIdx = 0) {
+  const safeRisk = clampRiskProbability(risk);
+  let estimatedMinutes = Math.round(230 - safeRisk * 190);
+  if (safeRisk >= 0.75) {
+    estimatedMinutes = Math.round(Math.max(15, (1.0 - safeRisk) * 240));
+  } else if (safeRisk < 0.25) {
+    estimatedMinutes = Math.round(230 + (0.25 - safeRisk) * 160);
+  }
+
+  if (Array.isArray(ts) && ts.length > 0) {
+    const startIdx = Number.isFinite(currentIdx) && currentIdx >= 0 ? Math.floor(currentIdx) : 0;
+    for (let i = startIdx + 1; i < ts.length; i += 1) {
+      const step = ts[i];
+      const stepRisk = step && step.predicted_risk_xgb != null
+        ? clampRiskProbability(step.predicted_risk_xgb)
+        : 0;
+      if (stepRisk >= 0.50) {
+        const horizonMinutes = (i - startIdx) * 60;
+        if (horizonMinutes > 0 && horizonMinutes < estimatedMinutes) {
+          estimatedMinutes = horizonMinutes;
+        }
+        break;
+      }
+    }
+  }
+
+  return Math.min(360, Math.max(15, estimatedMinutes));
+}
+
+function updateLeadTimeBadge(risk, ts = null, currentIdx = 0) {
+  const bannerEl = document.getElementById("lead-time-banner");
+  const badgeEl = document.getElementById("lead-time-urgency-badge");
+  const countdownEl = document.getElementById("lead-time-countdown");
+  const subtextEl = document.getElementById("lead-time-subtext");
+
+  const safeRisk = clampRiskProbability(risk);
+  const urgency = getLeadTimeUrgencyState(safeRisk);
+  const leadMinutes = computeEstimatedLeadTimeMinutes(safeRisk, ts, currentIdx);
+  const countdownText = formatLeadTimeCountdown(leadMinutes);
+  const hoursText = `${(leadMinutes / 60).toFixed(2)} Hours Lead`;
+
+  if (bannerEl) {
+    bannerEl.className = `lead-time-banner ${urgency.bannerClass}`;
+    bannerEl.setAttribute("aria-label", `Early warning lead-time: ${urgency.label}, ${countdownText}`);
+  }
+  if (badgeEl) {
+    badgeEl.className = `badge ${urgency.badgeClass} lead-time-badge`;
+    badgeEl.innerText = urgency.label;
+  }
+  if (countdownEl) {
+    countdownEl.innerText = countdownText;
+    countdownEl.style.color = urgency.accentColor;
+  }
+  if (subtextEl) {
+    subtextEl.innerText = hoursText;
+  }
+
+  return {
+    urgency,
+    leadMinutes,
+    countdownText,
+    hoursText,
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     INITIAL_DASHBOARD_STATE,
@@ -1301,5 +1419,9 @@ if (typeof module !== "undefined" && module.exports) {
     computeRiskDashOffset,
     getRiskGaugeTier,
     updateRiskGauge,
+    getLeadTimeUrgencyState,
+    formatLeadTimeCountdown,
+    computeEstimatedLeadTimeMinutes,
+    updateLeadTimeBadge,
   };
 }
