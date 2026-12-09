@@ -127,6 +127,29 @@ class FeatureValidationReport:
         return asdict(self)
 
 
+@dataclass
+class ThresholdCalibrationResult:
+    """Outcome of specificity-targeted probability threshold calibration."""
+    threshold: float
+    target_specificity: float
+    achieved_specificity: float
+    sensitivity: float
+    precision: float
+    ppv: float
+    npv: float
+    fpr: float
+    f1: float
+    target_met: bool
+    true_positives: int
+    false_positives: int
+    true_negatives: int
+    false_negatives: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert threshold calibration result to dictionary."""
+        return asdict(self)
+
+
 FORBIDDEN_LEAKAGE_COLUMNS = frozenset({
     "subject_id",
     "stay_id",
@@ -812,31 +835,78 @@ def evaluate_model_groupkfold(
     }
 
 
+def compute_scale_pos_weight(y_train: np.ndarray) -> float:
+    """
+    Compute XGBoost scale_pos_weight = n_negative / n_positive strictly from
+    training labels, falling back to 1.0 if either class is absent.
+    """
+    y_arr = np.asarray(y_train).astype(int)
+    n_pos = int(np.sum(y_arr == 1))
+    n_neg = int(np.sum(y_arr == 0))
+    if n_pos == 0 or n_neg == 0:
+        return 1.0
+    return float(n_neg / n_pos)
+
+
 class XGBoostEstimatorWrapper(BaseModelEstimator):
     """Wrapper adhering to BaseModelEstimator contract for XGBoost classifier."""
 
-    def __init__(self, estimator: Optional[Any] = None, **params):
+    def __init__(
+        self,
+        estimator: Optional[Any] = None,
+        auto_scale_pos_weight: bool = True,
+        early_stopping_rounds: Optional[int] = None,
+        **params,
+    ):
+        self.auto_scale_pos_weight = auto_scale_pos_weight
+        self.early_stopping_rounds = early_stopping_rounds
+        self.scale_pos_weight_: Optional[float] = params.get("scale_pos_weight")
+
         if estimator is not None:
             self.estimator = estimator
         else:
             try:
                 import xgboost as xgb
-                default_params = {
-                    "n_estimators": 100,
+                default_params: Dict[str, Any] = {
+                    "n_estimators": 200,
                     "max_depth": 4,
                     "learning_rate": 0.05,
                     "subsample": 0.8,
                     "colsample_bytree": 0.8,
                     "random_state": 42,
                     "eval_metric": "logloss",
+                    "n_jobs": -1,
                 }
+                if early_stopping_rounds is not None:
+                    default_params["early_stopping_rounds"] = int(early_stopping_rounds)
                 default_params.update(params)
                 self.estimator = xgb.XGBClassifier(**default_params)
             except ImportError as err:
                 raise ImportError("xgboost package is required for XGBoostEstimatorWrapper") from err
 
-    def fit(self, X: np.ndarray, y: np.ndarray, **kwargs) -> "XGBoostEstimatorWrapper":
-        self.estimator.fit(X, y, **kwargs)
+    def fit(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        eval_set: Optional[Sequence[Tuple[np.ndarray, np.ndarray]]] = None,
+        **kwargs,
+    ) -> "XGBoostEstimatorWrapper":
+        y_arr = np.asarray(y).astype(int)
+        if self.auto_scale_pos_weight and hasattr(self.estimator, "set_params"):
+            spw = compute_scale_pos_weight(y_arr)
+            self.scale_pos_weight_ = spw
+            self.estimator.set_params(scale_pos_weight=spw)
+
+        fit_kwargs = dict(kwargs)
+        if eval_set is not None:
+            fit_kwargs["eval_set"] = list(eval_set)
+            fit_kwargs.setdefault("verbose", False)
+        elif hasattr(self.estimator, "get_params"):
+            # XGBoost errors if early_stopping_rounds is set without eval_set
+            if self.estimator.get_params().get("early_stopping_rounds") is not None:
+                self.estimator.set_params(early_stopping_rounds=None)
+
+        self.estimator.fit(X, y_arr, **fit_kwargs)
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
@@ -854,28 +924,58 @@ class XGBoostEstimatorWrapper(BaseModelEstimator):
 class LightGBMEstimatorWrapper(BaseModelEstimator):
     """Wrapper adhering to BaseModelEstimator contract for LightGBM classifier."""
 
-    def __init__(self, estimator: Optional[Any] = None, **params):
+    def __init__(
+        self,
+        estimator: Optional[Any] = None,
+        early_stopping_rounds: Optional[int] = 25,
+        **params,
+    ):
+        self.early_stopping_rounds = early_stopping_rounds
+        self.best_iteration_: Optional[int] = None
+
         if estimator is not None:
             self.estimator = estimator
         else:
             try:
                 import lightgbm as lgb
-                default_params = {
-                    "n_estimators": 100,
+                default_params: Dict[str, Any] = {
+                    "n_estimators": 200,
                     "max_depth": 4,
                     "learning_rate": 0.05,
                     "subsample": 0.8,
                     "colsample_bytree": 0.8,
+                    "class_weight": "balanced",
                     "random_state": 42,
                     "verbose": -1,
+                    "n_jobs": -1,
                 }
                 default_params.update(params)
                 self.estimator = lgb.LGBMClassifier(**default_params)
             except ImportError as err:
                 raise ImportError("lightgbm package is required for LightGBMEstimatorWrapper") from err
 
-    def fit(self, X: np.ndarray, y: np.ndarray, **kwargs) -> "LightGBMEstimatorWrapper":
-        self.estimator.fit(X, y, **kwargs)
+    def fit(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        eval_set: Optional[Sequence[Tuple[np.ndarray, np.ndarray]]] = None,
+        early_stopping_rounds: Optional[int] = None,
+        **kwargs,
+    ) -> "LightGBMEstimatorWrapper":
+        y_arr = np.asarray(y).astype(int)
+        fit_kwargs = dict(kwargs)
+        rounds = self.early_stopping_rounds if early_stopping_rounds is None else early_stopping_rounds
+
+        if eval_set is not None:
+            fit_kwargs["eval_set"] = list(eval_set)
+            if rounds is not None and rounds > 0:
+                import lightgbm as lgb
+                callbacks = list(fit_kwargs.get("callbacks", []))
+                callbacks.append(lgb.early_stopping(stopping_rounds=int(rounds), verbose=False))
+                fit_kwargs["callbacks"] = callbacks
+
+        self.estimator.fit(X, y_arr, **fit_kwargs)
+        self.best_iteration_ = getattr(self.estimator, "best_iteration_", None)
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
@@ -888,6 +988,349 @@ class LightGBMEstimatorWrapper(BaseModelEstimator):
         if hasattr(self.estimator, "feature_importances_"):
             return np.asarray(self.estimator.feature_importances_)
         return None
+
+
+def build_lightgbm_classifier(
+    n_estimators: int = 200,
+    max_depth: int = 4,
+    learning_rate: float = 0.05,
+    subsample: float = 0.8,
+    colsample_bytree: float = 0.8,
+    class_weight: Optional[Union[str, Dict[Any, float]]] = "balanced",
+    early_stopping_rounds: Optional[int] = 25,
+    random_state: int = 42,
+    n_jobs: int = -1,
+    **kwargs,
+) -> LightGBMEstimatorWrapper:
+    """Build LightGBM classifier configured for clinical imbalance and early stopping."""
+    return LightGBMEstimatorWrapper(
+        early_stopping_rounds=early_stopping_rounds,
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        learning_rate=learning_rate,
+        subsample=subsample,
+        colsample_bytree=colsample_bytree,
+        class_weight=class_weight,
+        random_state=random_state,
+        n_jobs=n_jobs,
+        **kwargs,
+    )
+
+
+def build_xgboost_classifier(
+    n_estimators: int = 200,
+    max_depth: int = 4,
+    learning_rate: float = 0.05,
+    subsample: float = 0.8,
+    colsample_bytree: float = 0.8,
+    scale_pos_weight: Optional[float] = None,
+    auto_scale_pos_weight: Optional[bool] = None,
+    early_stopping_rounds: Optional[int] = None,
+    random_state: int = 42,
+    n_jobs: int = -1,
+    **kwargs,
+) -> XGBoostEstimatorWrapper:
+    """
+    Build XGBoost classifier with per-fold automatic scale_pos_weight calculation
+    (unless an explicit scale_pos_weight is supplied).
+    """
+    if auto_scale_pos_weight is None:
+        auto_scale_pos_weight = scale_pos_weight is None
+    extra_params: Dict[str, Any] = dict(kwargs)
+    if scale_pos_weight is not None:
+        extra_params["scale_pos_weight"] = float(scale_pos_weight)
+
+    return XGBoostEstimatorWrapper(
+        auto_scale_pos_weight=auto_scale_pos_weight,
+        early_stopping_rounds=early_stopping_rounds,
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        learning_rate=learning_rate,
+        subsample=subsample,
+        colsample_bytree=colsample_bytree,
+        random_state=random_state,
+        n_jobs=n_jobs,
+        **extra_params,
+    )
+
+
+def _carve_group_inner_validation(
+    train_idx: np.ndarray,
+    groups: np.ndarray,
+    y: np.ndarray,
+    val_fraction: float = 0.2,
+    random_state: int = 42,
+) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    """
+    Carve a group-isolated inner validation split strictly from train_idx for
+    early stopping, ensuring zero outer validation leakage.
+    """
+    unique_groups = np.unique(groups[train_idx])
+    if len(unique_groups) < 3:
+        return train_idx, None
+
+    rng = np.random.default_rng(random_state)
+    shuffled_groups = rng.permutation(unique_groups)
+    n_val_groups = max(1, int(round(len(shuffled_groups) * val_fraction)))
+    n_val_groups = min(n_val_groups, len(shuffled_groups) - 1)
+    inner_val_groups = set(shuffled_groups[:n_val_groups].tolist())
+
+    is_inner_val = np.isin(groups[train_idx], list(inner_val_groups))
+    inner_train = train_idx[~is_inner_val]
+    inner_val = train_idx[is_inner_val]
+    if len(np.unique(y[inner_train])) < 2 or len(np.unique(y[inner_val])) < 2:
+        return train_idx, None
+    return inner_train, inner_val
+
+
+def evaluate_lightgbm_groupkfold(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str],
+    estimator_factory: Optional[Callable[[], LightGBMEstimatorWrapper]] = None,
+    target_col: str = "target_deterioration_lead",
+    group_col: str = "subject_id",
+    n_splits: int = 5,
+    threshold: float = 0.5,
+    early_stopping_rounds: int = 25,
+    random_state: int = 42,
+) -> Dict[str, Any]:
+    """
+    Execute 5-fold patient-level GroupKFold evaluation for LightGBM with
+    group-isolated inner early stopping (zero outer validation leakage).
+    """
+    if target_col not in df.columns:
+        raise ValueError(f"Target column '{target_col}' missing from dataframe.")
+    if group_col not in df.columns:
+        raise ValueError(f"Group column '{group_col}' missing from dataframe.")
+
+    cols = list(feature_cols)
+    validate_feature_matrix(df, cols, raise_on_error=True)
+
+    factory = estimator_factory or (
+        lambda: build_lightgbm_classifier(
+            early_stopping_rounds=early_stopping_rounds,
+            random_state=random_state,
+        )
+    )
+    splitter = PatientGroupKFoldSplitter(n_splits=n_splits, random_state=random_state)
+    evaluator = ClinicalMetricsEvaluator()
+    splits = splitter.split(df, group_col=group_col, n_splits=n_splits)
+
+    X = df[cols].to_numpy(dtype=float)
+    y = df[target_col].to_numpy(dtype=int)
+    groups = df[group_col].to_numpy()
+    oof_probs = np.zeros(len(df), dtype=float)
+    fold_results: List[FoldResult] = []
+    best_iterations: List[Optional[int]] = []
+
+    for fold_idx, (train_idx, val_idx) in enumerate(splits):
+        train_subjects = sorted(df.iloc[train_idx][group_col].unique().tolist())
+        val_subjects = sorted(df.iloc[val_idx][group_col].unique().tolist())
+        overlap = set(train_subjects).intersection(set(val_subjects))
+        if overlap:
+            raise AssertionError(f"Patient leakage detected in fold {fold_idx}: {overlap}")
+
+        estimator = factory()
+        inner_train_idx, inner_val_idx = _carve_group_inner_validation(
+            train_idx,
+            groups,
+            y,
+            random_state=random_state + fold_idx,
+        )
+        if inner_val_idx is not None:
+            estimator.fit(
+                X[inner_train_idx],
+                y[inner_train_idx],
+                eval_set=[(X[inner_val_idx], y[inner_val_idx])],
+                early_stopping_rounds=early_stopping_rounds,
+            )
+        else:
+            estimator.fit(X[train_idx], y[train_idx])
+
+        best_iterations.append(getattr(estimator, "best_iteration_", None))
+        raw_prob = estimator.predict_proba(X[val_idx])
+        prob_val = raw_prob[:, 1] if getattr(raw_prob, "ndim", 1) == 2 else np.asarray(raw_prob).ravel()
+        oof_probs[val_idx] = prob_val
+
+        fold_metrics = evaluator.evaluate(y[val_idx], prob_val, threshold=threshold)
+        fold_results.append(
+            FoldResult(
+                fold_index=fold_idx,
+                train_indices=train_idx,
+                val_indices=val_idx,
+                train_subjects=train_subjects,
+                val_subjects=val_subjects,
+                metrics=fold_metrics,
+            )
+        )
+
+    aurocs = [fr.metrics.auroc for fr in fold_results]
+    auprcs = [fr.metrics.auprc for fr in fold_results]
+    mean_metrics = EvaluationMetrics(
+        auroc=float(np.mean(aurocs)),
+        auroc_std=float(np.std(aurocs)),
+        auprc=float(np.mean(auprcs)),
+        auprc_std=float(np.std(auprcs)),
+        sensitivity=float(np.mean([fr.metrics.sensitivity for fr in fold_results])),
+        specificity=float(np.mean([fr.metrics.specificity for fr in fold_results])),
+        precision=float(np.mean([fr.metrics.precision for fr in fold_results])),
+        f1=float(np.mean([fr.metrics.f1 for fr in fold_results])),
+        brier=float(np.mean([fr.metrics.brier for fr in fold_results])),
+        true_positives=int(sum(fr.metrics.true_positives for fr in fold_results)),
+        false_positives=int(sum(fr.metrics.false_positives for fr in fold_results)),
+        true_negatives=int(sum(fr.metrics.true_negatives for fr in fold_results)),
+        false_negatives=int(sum(fr.metrics.false_negatives for fr in fold_results)),
+    )
+    oof_metrics = evaluator.evaluate(y, oof_probs, threshold=threshold)
+
+    return {
+        "mean_metrics": mean_metrics,
+        "oof_metrics": oof_metrics,
+        "fold_results": fold_results,
+        "oof_probabilities": oof_probs,
+        "best_iterations": best_iterations,
+    }
+
+
+def evaluate_xgboost_groupkfold(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str],
+    estimator_factory: Optional[Callable[[], XGBoostEstimatorWrapper]] = None,
+    target_col: str = "target_deterioration_lead",
+    group_col: str = "subject_id",
+    n_splits: int = 5,
+    threshold: float = 0.5,
+    random_state: int = 42,
+) -> Dict[str, Any]:
+    """
+    Execute 5-fold patient-level GroupKFold evaluation for XGBoost with
+    per-fold training-only scale_pos_weight optimization.
+    """
+    factory = estimator_factory or (lambda: build_xgboost_classifier(random_state=random_state))
+    fold_weights: List[float] = []
+
+    def _tracked_factory() -> XGBoostEstimatorWrapper:
+        est = factory()
+        orig_fit = est.fit
+
+        def _wrapped_fit(X_fit: np.ndarray, y_fit: np.ndarray, **kw):
+            out = orig_fit(X_fit, y_fit, **kw)
+            if est.scale_pos_weight_ is not None:
+                fold_weights.append(float(est.scale_pos_weight_))
+            return out
+
+        est.fit = _wrapped_fit  # type: ignore[method-assign]
+        return est
+
+    result = evaluate_model_groupkfold(
+        df=df,
+        feature_cols=feature_cols,
+        estimator_factory=_tracked_factory,
+        target_col=target_col,
+        group_col=group_col,
+        n_splits=n_splits,
+        threshold=threshold,
+        random_state=random_state,
+    )
+    result["fold_scale_pos_weights"] = fold_weights
+    return result
+
+
+def calibrate_threshold_for_specificity(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    target_specificity: float = 0.95,
+    grid_steps: int = 1001,
+) -> ThresholdCalibrationResult:
+    """
+    Select the lowest probability threshold achieving specificity >= target_specificity
+    to suppress ICU false alarms while maximizing true-positive sensitivity.
+    """
+    if not 0.0 < target_specificity <= 1.0:
+        raise ValueError(f"target_specificity must be in (0, 1], got {target_specificity}")
+
+    y_arr = np.asarray(y_true).astype(int)
+    p_arr = np.asarray(y_prob).astype(float)
+    if p_arr.ndim == 2 and p_arr.shape[1] == 2:
+        p_pos = p_arr[:, 1]
+    else:
+        p_pos = p_arr.ravel()
+
+    if len(y_arr) != len(p_pos) or len(y_arr) == 0:
+        raise ValueError("y_true and y_prob must be non-empty arrays of equal length.")
+
+    unique_probs = np.unique(np.clip(p_pos, 0.0, 1.0))
+    linear_grid = np.linspace(0.0, 1.0, max(2, int(grid_steps)))
+    candidates = np.unique(np.concatenate([linear_grid, unique_probs, [1.0 + 1e-6]]))
+    candidates.sort()
+
+    best_meeting: Optional[Tuple[float, int, int, int, int, float, float]] = None
+    best_fallback: Optional[Tuple[float, int, int, int, int, float, float]] = None
+
+    for thr in candidates:
+        y_pred = (p_pos >= thr).astype(int)
+        cm = confusion_matrix(y_arr, y_pred, labels=[0, 1])
+        tn, fp, fn, tp = (int(v) for v in cm.ravel())
+        spec = float(tn / (tn + fp)) if (tn + fp) > 0 else 1.0
+        sens = float(tp / (tp + fn)) if (tp + fn) > 0 else 0.0
+
+        if spec >= target_specificity and best_meeting is None:
+            best_meeting = (float(thr), tp, fp, tn, fn, sens, spec)
+            break
+
+        if best_fallback is None:
+            best_fallback = (float(thr), tp, fp, tn, fn, sens, spec)
+        else:
+            _, _, _, _, _, fb_sens, fb_spec = best_fallback
+            if (spec > fb_spec) or (np.isclose(spec, fb_spec) and sens > fb_sens):
+                best_fallback = (float(thr), tp, fp, tn, fn, sens, spec)
+
+    chosen = best_meeting if best_meeting is not None else best_fallback
+    assert chosen is not None
+    thr, tp, fp, tn, fn, sens, spec = chosen
+    ppv = float(tp / (tp + fp)) if (tp + fp) > 0 else 0.0
+    npv = float(tn / (tn + fn)) if (tn + fn) > 0 else 0.0
+    fpr = float(1.0 - spec)
+    f1_val = float((2.0 * tp) / (2 * tp + fp + fn)) if (2 * tp + fp + fn) > 0 else 0.0
+
+    return ThresholdCalibrationResult(
+        threshold=float(min(thr, 1.0)),
+        target_specificity=float(target_specificity),
+        achieved_specificity=float(spec),
+        sensitivity=float(sens),
+        precision=ppv,
+        ppv=ppv,
+        npv=npv,
+        fpr=fpr,
+        f1=f1_val,
+        target_met=best_meeting is not None,
+        true_positives=tp,
+        false_positives=fp,
+        true_negatives=tn,
+        false_negatives=fn,
+    )
+
+
+def evaluate_with_calibrated_threshold(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    target_specificity: float = 0.95,
+) -> Dict[str, Any]:
+    """
+    Calibrate probability threshold for target specificity and compute matching
+    clinical EvaluationMetrics at the calibrated threshold.
+    """
+    calibration = calibrate_threshold_for_specificity(
+        y_true=y_true,
+        y_prob=y_prob,
+        target_specificity=target_specificity,
+    )
+    evaluator = ClinicalMetricsEvaluator()
+    metrics = evaluator.evaluate(y_true, y_prob, threshold=calibration.threshold)
+    return {
+        "calibration": calibration,
+        "metrics": metrics,
+    }
 
 
 # =====================================================================
