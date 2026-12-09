@@ -1,0 +1,458 @@
+{
+  "metadata": {
+    "cohort_path": "C:/Users/Bhachu/AI-Predictive-and-Adaptive-Ventilator-System-MIMIC-IV/outputs/respiratory_cohort.csv",
+    "n_rows": 7324,
+    "n_features": 28,
+    "top_n": 15,
+    "models_evaluated": [
+      "Random Forest (Gini)",
+      "LightGBM (Gain)",
+      "XGBoost (Gain)"
+    ]
+  },
+  "models": {
+    "Random Forest (Gini)": [
+      {
+        "rank": 1,
+        "feature": "pf_ratio",
+        "raw_importance": 0.19083156080279257,
+        "normalized_importance": 0.19083156080279257,
+        "importance_pct": 19.08
+      },
+      {
+        "rank": 2,
+        "feature": "sf_ratio",
+        "raw_importance": 0.18761716227286535,
+        "normalized_importance": 0.18761716227286535,
+        "importance_pct": 18.76
+      },
+      {
+        "rank": 3,
+        "feature": "fio2",
+        "raw_importance": 0.12080519023646404,
+        "normalized_importance": 0.12080519023646404,
+        "importance_pct": 12.08
+      },
+      {
+        "rank": 4,
+        "feature": "rox_index",
+        "raw_importance": 0.10434838581740492,
+        "normalized_importance": 0.10434838581740492,
+        "importance_pct": 10.43
+      },
+      {
+        "rank": 5,
+        "feature": "pao2",
+        "raw_importance": 0.08500517251838212,
+        "normalized_importance": 0.08500517251838212,
+        "importance_pct": 8.5
+      },
+      {
+        "rank": 6,
+        "feature": "paco2",
+        "raw_importance": 0.030454958305130887,
+        "normalized_importance": 0.030454958305130887,
+        "importance_pct": 3.05
+      },
+      {
+        "rank": 7,
+        "feature": "ph",
+        "raw_importance": 0.02757420394351087,
+        "normalized_importance": 0.02757420394351087,
+        "importance_pct": 2.76
+      },
+      {
+        "rank": 8,
+        "feature": "lactate",
+        "raw_importance": 0.02629734383063034,
+        "normalized_importance": 0.02629734383063034,
+        "importance_pct": 2.63
+      },
+      {
+        "rank": 9,
+        "feature": "vt_per_kg_pbw",
+        "raw_importance": 0.020829530630814923,
+        "normalized_importance": 0.020829530630814923,
+        "importance_pct": 2.08
+      },
+      {
+        "rank": 10,
+        "feature": "tidal_volume_obs",
+        "raw_importance": 0.020471289628806778,
+        "normalized_importance": 0.020471289628806778,
+        "importance_pct": 2.05
+      },
+      {
+        "rank": 11,
+        "feature": "peak_insp_pressure",
+        "raw_importance": 0.020317708564805394,
+        "normalized_importance": 0.020317708564805394,
+        "importance_pct": 2.03
+      },
+      {
+        "rank": 12,
+        "feature": "hour_from_intime",
+        "raw_importance": 0.020283966837114035,
+        "normalized_importance": 0.020283966837114035,
+        "importance_pct": 2.03
+      },
+      {
+        "rank": 13,
+        "feature": "tidal_volume",
+        "raw_importance": 0.019955436236292354,
+        "normalized_importance": 0.019955436236292354,
+        "importance_pct": 2.0
+      },
+      {
+        "rank": 14,
+        "feature": "minute_volume",
+        "raw_importance": 0.01828338759904381,
+        "normalized_importance": 0.01828338759904381,
+        "importance_pct": 1.83
+      },
+      {
+        "rank": 15,
+        "feature": "driving_pressure",
+        "raw_importance": 0.013799054542037373,
+        "normalized_importance": 0.013799054542037373,
+        "importance_pct": 1.38
+      }
+    ],
+    "LightGBM (Gain)": [
+      {
+        "rank": 1,
+        "feature": "pf_ratio",
+        "raw_importance": 22360.836805531697,
+        "normalized_importance": 0.4121957072271238,
+        "importance_pct": 41.22
+      },
+      {
+        "rank": 2,
+        "feature": "sf_ratio",
+        "raw_importance": 13675.108668025234,
+        "normalized_importance": 0.25208453233869926,
+        "importance_pct": 25.21
+      },
+      {
+        "rank": 3,
+        "feature": "pao2",
+        "raw_importance": 2426.0114053886427,
+        "normalized_importance": 0.044720664780213366,
+        "importance_pct": 4.47
+      },
+      {
+        "rank": 4,
+        "feature": "hour_from_intime",
+        "raw_importance": 1729.1171821152147,
+        "normalized_importance": 0.03187424003668028,
+        "importance_pct": 3.19
+      },
+      {
+        "rank": 5,
+        "feature": "driving_pressure",
+        "raw_importance": 1724.3886668440537,
+        "normalized_importance": 0.031787075423241114,
+        "importance_pct": 3.18
+      },
+      {
+        "rank": 6,
+        "feature": "rox_index",
+        "raw_importance": 1530.5475269048447,
+        "normalized_importance": 0.028213842164493477,
+        "importance_pct": 2.82
+      },
+      {
+        "rank": 7,
+        "feature": "tidal_volume",
+        "raw_importance": 1102.827382166004,
+        "normalized_importance": 0.02032932473389806,
+        "importance_pct": 2.03
+      },
+      {
+        "rank": 8,
+        "feature": "vt_per_kg_pbw",
+        "raw_importance": 1089.5830831469502,
+        "normalized_importance": 0.020085181670364056,
+        "importance_pct": 2.01
+      },
+      {
+        "rank": 9,
+        "feature": "ph",
+        "raw_importance": 889.1105567065533,
+        "normalized_importance": 0.016389706606780324,
+        "importance_pct": 1.64
+      },
+      {
+        "rank": 10,
+        "feature": "peak_insp_pressure",
+        "raw_importance": 815.3404169956448,
+        "normalized_importance": 0.015029840910570812,
+        "importance_pct": 1.5
+      },
+      {
+        "rank": 11,
+        "feature": "age",
+        "raw_importance": 810.8490805625916,
+        "normalized_importance": 0.01494704840984654,
+        "importance_pct": 1.49
+      },
+      {
+        "rank": 12,
+        "feature": "minute_volume",
+        "raw_importance": 809.8684471547604,
+        "normalized_importance": 0.014928971587204038,
+        "importance_pct": 1.49
+      },
+      {
+        "rank": 13,
+        "feature": "lactate",
+        "raw_importance": 713.1815213541313,
+        "normalized_importance": 0.013146661913080055,
+        "importance_pct": 1.31
+      },
+      {
+        "rank": 14,
+        "feature": "heart_rate",
+        "raw_importance": 619.0386867104376,
+        "normalized_importance": 0.01141124956497313,
+        "importance_pct": 1.14
+      },
+      {
+        "rank": 15,
+        "feature": "plateau_pressure",
+        "raw_importance": 503.5639619436115,
+        "normalized_importance": 0.009282608930632276,
+        "importance_pct": 0.93
+      }
+    ],
+    "XGBoost (Gain)": [
+      {
+        "rank": 1,
+        "feature": "fio2",
+        "raw_importance": 275.8332214355469,
+        "normalized_importance": 0.4032704713788252,
+        "importance_pct": 40.33
+      },
+      {
+        "rank": 2,
+        "feature": "pf_ratio",
+        "raw_importance": 133.38116455078125,
+        "normalized_importance": 0.1950043755480659,
+        "importance_pct": 19.5
+      },
+      {
+        "rank": 3,
+        "feature": "sf_ratio",
+        "raw_importance": 65.05823516845703,
+        "normalized_importance": 0.09511568268287304,
+        "importance_pct": 9.51
+      },
+      {
+        "rank": 4,
+        "feature": "pao2",
+        "raw_importance": 19.930904388427734,
+        "normalized_importance": 0.029139148525681332,
+        "importance_pct": 2.91
+      },
+      {
+        "rank": 5,
+        "feature": "driving_pressure",
+        "raw_importance": 16.372554779052734,
+        "normalized_importance": 0.023936811704775147,
+        "importance_pct": 2.39
+      },
+      {
+        "rank": 6,
+        "feature": "rox_index",
+        "raw_importance": 15.274961471557617,
+        "normalized_importance": 0.02233212113054993,
+        "importance_pct": 2.23
+      },
+      {
+        "rank": 7,
+        "feature": "tidal_volume_obs",
+        "raw_importance": 14.842053413391113,
+        "normalized_importance": 0.02169920593718809,
+        "importance_pct": 2.17
+      },
+      {
+        "rank": 8,
+        "feature": "plateau_pressure",
+        "raw_importance": 14.409743309020996,
+        "normalized_importance": 0.021067164957266085,
+        "importance_pct": 2.11
+      },
+      {
+        "rank": 9,
+        "feature": "ph",
+        "raw_importance": 10.564861297607422,
+        "normalized_importance": 0.015445915373662087,
+        "importance_pct": 1.54
+      },
+      {
+        "rank": 10,
+        "feature": "vt_per_kg_pbw",
+        "raw_importance": 9.989246368408203,
+        "normalized_importance": 0.014604361544058937,
+        "importance_pct": 1.46
+      },
+      {
+        "rank": 11,
+        "feature": "tidal_volume_set",
+        "raw_importance": 9.605456352233887,
+        "normalized_importance": 0.014043257337946228,
+        "importance_pct": 1.4
+      },
+      {
+        "rank": 12,
+        "feature": "tidal_volume",
+        "raw_importance": 8.778236389160156,
+        "normalized_importance": 0.012833854849346182,
+        "importance_pct": 1.28
+      },
+      {
+        "rank": 13,
+        "feature": "peak_insp_pressure",
+        "raw_importance": 8.740987777709961,
+        "normalized_importance": 0.012779397068591746,
+        "importance_pct": 1.28
+      },
+      {
+        "rank": 14,
+        "feature": "pbw_kg",
+        "raw_importance": 8.643644332885742,
+        "normalized_importance": 0.0126370801399941,
+        "importance_pct": 1.26
+      },
+      {
+        "rank": 15,
+        "feature": "hour_from_intime",
+        "raw_importance": 7.739721775054932,
+        "normalized_importance": 0.011315537817828378,
+        "importance_pct": 1.13
+      }
+    ]
+  },
+  "consensus_top_features": [
+    {
+      "rank": 1,
+      "feature": "pf_ratio",
+      "Random Forest (Gini)": 0.19083156080279257,
+      "LightGBM (Gain)": 0.4121957072271238,
+      "XGBoost (Gain)": 0.1950043755480659,
+      "mean_normalized_importance": 0.26601054785932743
+    },
+    {
+      "rank": 2,
+      "feature": "sf_ratio",
+      "Random Forest (Gini)": 0.18761716227286535,
+      "LightGBM (Gain)": 0.25208453233869926,
+      "XGBoost (Gain)": 0.09511568268287304,
+      "mean_normalized_importance": 0.1782724590981459
+    },
+    {
+      "rank": 3,
+      "feature": "fio2",
+      "Random Forest (Gini)": 0.12080519023646404,
+      "LightGBM (Gain)": 0.008073144662616119,
+      "XGBoost (Gain)": 0.4032704713788252,
+      "mean_normalized_importance": 0.17738293542596847
+    },
+    {
+      "rank": 4,
+      "feature": "pao2",
+      "Random Forest (Gini)": 0.08500517251838212,
+      "LightGBM (Gain)": 0.044720664780213366,
+      "XGBoost (Gain)": 0.029139148525681332,
+      "mean_normalized_importance": 0.05295499527475894
+    },
+    {
+      "rank": 5,
+      "feature": "rox_index",
+      "Random Forest (Gini)": 0.10434838581740492,
+      "LightGBM (Gain)": 0.028213842164493477,
+      "XGBoost (Gain)": 0.02233212113054993,
+      "mean_normalized_importance": 0.051631449704149436
+    },
+    {
+      "rank": 6,
+      "feature": "driving_pressure",
+      "Random Forest (Gini)": 0.013799054542037373,
+      "LightGBM (Gain)": 0.031787075423241114,
+      "XGBoost (Gain)": 0.023936811704775147,
+      "mean_normalized_importance": 0.023174313890017877
+    },
+    {
+      "rank": 7,
+      "feature": "hour_from_intime",
+      "Random Forest (Gini)": 0.020283966837114035,
+      "LightGBM (Gain)": 0.03187424003668028,
+      "XGBoost (Gain)": 0.011315537817828378,
+      "mean_normalized_importance": 0.02115791489720756
+    },
+    {
+      "rank": 8,
+      "feature": "ph",
+      "Random Forest (Gini)": 0.02757420394351087,
+      "LightGBM (Gain)": 0.016389706606780324,
+      "XGBoost (Gain)": 0.015445915373662087,
+      "mean_normalized_importance": 0.01980327530798443
+    },
+    {
+      "rank": 9,
+      "feature": "vt_per_kg_pbw",
+      "Random Forest (Gini)": 0.020829530630814923,
+      "LightGBM (Gain)": 0.020085181670364056,
+      "XGBoost (Gain)": 0.014604361544058937,
+      "mean_normalized_importance": 0.018506357948412638
+    },
+    {
+      "rank": 10,
+      "feature": "tidal_volume",
+      "Random Forest (Gini)": 0.019955436236292354,
+      "LightGBM (Gain)": 0.02032932473389806,
+      "XGBoost (Gain)": 0.012833854849346182,
+      "mean_normalized_importance": 0.017706205273178868
+    },
+    {
+      "rank": 11,
+      "feature": "lactate",
+      "Random Forest (Gini)": 0.02629734383063034,
+      "LightGBM (Gain)": 0.013146661913080055,
+      "XGBoost (Gain)": 0.011241326577889179,
+      "mean_normalized_importance": 0.016895110773866524
+    },
+    {
+      "rank": 12,
+      "feature": "paco2",
+      "Random Forest (Gini)": 0.030454958305130887,
+      "LightGBM (Gain)": 0.009030695403172917,
+      "XGBoost (Gain)": 0.008695497830169303,
+      "mean_normalized_importance": 0.0160603838461577
+    },
+    {
+      "rank": 13,
+      "feature": "peak_insp_pressure",
+      "Random Forest (Gini)": 0.020317708564805394,
+      "LightGBM (Gain)": 0.015029840910570812,
+      "XGBoost (Gain)": 0.012779397068591746,
+      "mean_normalized_importance": 0.016042315514655982
+    },
+    {
+      "rank": 14,
+      "feature": "tidal_volume_obs",
+      "Random Forest (Gini)": 0.020471289628806778,
+      "LightGBM (Gain)": 0.004091330669826157,
+      "XGBoost (Gain)": 0.02169920593718809,
+      "mean_normalized_importance": 0.015420608745273673
+    },
+    {
+      "rank": 15,
+      "feature": "minute_volume",
+      "Random Forest (Gini)": 0.01828338759904381,
+      "LightGBM (Gain)": 0.014928971587204038,
+      "XGBoost (Gain)": 0.010782203482658527,
+      "mean_normalized_importance": 0.014664854222968792
+    }
+  ]
+}
