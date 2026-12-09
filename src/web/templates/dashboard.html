@@ -179,7 +179,13 @@
           <div class="telemetry-grid" role="region" aria-label="Patient Telemetry Metrics">
             <article class="telemetry-tile state-normal" id="card-spo2" role="region" aria-label="Oxygen Saturation (SpO2) telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Oxygen Sat (SpO2)</span>
+                <span class="tile-label">
+                  Oxygen Sat (SpO2)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain SpO2 and SpO2/FiO2 Ratio" aria-describedby="tooltip-sf-ratio">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-sf-ratio" role="tooltip">SpO2/FiO2 Ratio estimates oxygenation efficiency non-invasively. Safe bound: SpO2 92-96%, S/F &gt; 235.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-spo2">STABLE</span>
               </header>
               <div class="tile-value" id="val-spo2" aria-live="polite" aria-atomic="true">96 <span class="tile-unit">%</span></div>
@@ -212,7 +218,13 @@
 
             <article class="telemetry-tile state-normal" id="card-dp" role="region" aria-label="Driving Pressure telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Driving Pressure (&Delta;P)</span>
+                <span class="tile-label">
+                  Driving Pressure (&Delta;P)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain Driving Pressure" aria-describedby="tooltip-driving-pressure">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-driving-pressure" role="tooltip">Driving Pressure (Pplat - PEEP) measures cyclic lung strain. Safe bound: &lt; 14.0 cmH2O.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-dp">SAFE</span>
               </header>
               <div class="tile-value" id="val-dp" aria-live="polite" aria-atomic="true" style="color: var(--accent-emerald);">11.0 <span class="tile-unit">cmH2O</span></div>
@@ -223,7 +235,13 @@
 
             <article class="telemetry-tile state-normal" id="card-vt" role="region" aria-label="Tidal Volume telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Tidal Volume (Vt)</span>
+                <span class="tile-label">
+                  Tidal Volume (Vt)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain PBW Tidal Volume" aria-describedby="tooltip-pbw-vt">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-pbw-vt" role="tooltip">Tidal Volume indexed to Predicted Body Weight (mL/kg PBW) prevents volutrauma. Safe bound: 4.0-8.0 mL/kg PBW.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-vt">TARGET</span>
               </header>
               <div class="tile-value" id="val-vt" aria-live="polite" aria-atomic="true">450 <span class="tile-unit">mL</span></div>
@@ -245,7 +263,13 @@
 
             <article class="telemetry-tile state-normal" id="card-rox" role="region" aria-label="ROX Index telemetry card">
               <header class="tile-header">
-                <span class="tile-label">ROX Index</span>
+                <span class="tile-label">
+                  ROX Index
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain ROX Index" aria-describedby="tooltip-rox-index">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-rox-index" role="tooltip">ROX Index = (SpO2 / FiO2) / Respiratory Rate; predicts respiratory failure risk. Safe bound: &gt; 4.88.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-rox">LOW RISK</span>
               </header>
               <div class="tile-value" id="val-rox" aria-live="polite" aria-atomic="true">15.2 <span class="tile-unit"></span></div>
