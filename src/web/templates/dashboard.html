@@ -56,6 +56,17 @@
       </button>
     </nav>
 
+    <!-- Comparative Model Selector -->
+    <div class="model-selector-group" role="group" aria-label="Comparative model selector">
+      <label for="model-selector-dropdown" class="model-selector-label">MODEL</label>
+      <select id="model-selector-dropdown" class="model-selector-dropdown" aria-label="Select comparative prediction model">
+        <option value="XGBoost" selected>XGBoost</option>
+        <option value="LightGBM">LightGBM</option>
+        <option value="Random Forest">Random Forest</option>
+        <option value="Logistic Regression">Logistic Regression</option>
+      </select>
+    </div>
+
     <!-- Station Telemetry Indicator -->
     <div class="system-status">
       <div class="pulse-indicator"></div>

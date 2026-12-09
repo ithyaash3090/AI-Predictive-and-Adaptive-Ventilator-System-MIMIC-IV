@@ -204,6 +204,74 @@ body {
   color: var(--text-secondary);
 }
 
+/* Comparative Model Selector Dropdown in Header */
+.model-selector-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.45rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.model-selector-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  padding-left: 0.25rem;
+}
+
+.model-selector-dropdown {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 0.35rem 0.65rem;
+  font-family: var(--font-main);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  min-width: 155px;
+  transition: border-color var(--transition-fast),
+              background-color var(--transition-fast),
+              box-shadow var(--transition-fast);
+}
+
+.model-selector-dropdown:hover {
+  border-color: var(--border-hover);
+  background-color: var(--bg-card-hover);
+}
+
+.model-selector-dropdown:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.model-selector-dropdown option {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+@media (max-width: 992px) {
+  .model-selector-group {
+    order: 3;
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .model-selector-dropdown {
+    min-width: 140px;
+  }
+}
+
 .pulse-indicator {
   width: 10px;
   height: 10px;
