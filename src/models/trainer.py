@@ -695,24 +695,25 @@ def build_logistic_baseline(
     Build L2-regularized Logistic Regression baseline wrapped with fold-isolated
     median imputation and standard scaling.
     """
+    import inspect
     from sklearn.impute import SimpleImputer
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import StandardScaler
 
+    lr_kwargs: Dict[str, Any] = {
+        "C": C,
+        "max_iter": max_iter,
+        "class_weight": class_weight,
+        "random_state": random_state,
+    }
+    if "penalty" in inspect.signature(LogisticRegression.__init__).parameters:
+        lr_kwargs["penalty"] = "l2"
+
     pipeline = Pipeline([
         ("imputer", SimpleImputer(strategy="median")),
         ("scaler", StandardScaler()),
-        (
-            "classifier",
-            LogisticRegression(
-                C=C,
-                penalty="l2",
-                max_iter=max_iter,
-                class_weight=class_weight,
-                random_state=random_state,
-            ),
-        ),
+        ("classifier", LogisticRegression(**lr_kwargs)),
     ])
     return SklearnEstimatorWrapper(pipeline)
 
