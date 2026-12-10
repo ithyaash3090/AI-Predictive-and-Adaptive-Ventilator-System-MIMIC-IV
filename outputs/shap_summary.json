@@ -1,0 +1,132 @@
+{
+  "method_used": "lightgbm_pred_contrib",
+  "metadata": {
+    "n_rows": 7324,
+    "n_patients": 52,
+    "n_features": 28,
+    "top_n": 15,
+    "model": "LightGBM"
+  },
+  "top_predictors": [
+    {
+      "rank": 1,
+      "feature": "sf_ratio",
+      "mean_abs_shap": 0.711103,
+      "mean_shap": -0.047891,
+      "std_shap": 0.994751,
+      "share_pct": 20.61
+    },
+    {
+      "rank": 2,
+      "feature": "pf_ratio",
+      "mean_abs_shap": 0.566213,
+      "mean_shap": -0.014722,
+      "std_shap": 0.927,
+      "share_pct": 16.41
+    },
+    {
+      "rank": 3,
+      "feature": "rox_index",
+      "mean_abs_shap": 0.423095,
+      "mean_shap": 0.003971,
+      "std_shap": 0.460018,
+      "share_pct": 12.26
+    },
+    {
+      "rank": 4,
+      "feature": "age",
+      "mean_abs_shap": 0.217756,
+      "mean_shap": 0.000314,
+      "std_shap": 0.322416,
+      "share_pct": 6.31
+    },
+    {
+      "rank": 5,
+      "feature": "hour_from_intime",
+      "mean_abs_shap": 0.189582,
+      "mean_shap": 0.015342,
+      "std_shap": 0.276184,
+      "share_pct": 5.49
+    },
+    {
+      "rank": 6,
+      "feature": "tidal_volume_set",
+      "mean_abs_shap": 0.157858,
+      "mean_shap": -0.035733,
+      "std_shap": 0.296453,
+      "share_pct": 4.58
+    },
+    {
+      "rank": 7,
+      "feature": "pao2",
+      "mean_abs_shap": 0.125592,
+      "mean_shap": -0.000389,
+      "std_shap": 0.195983,
+      "share_pct": 3.64
+    },
+    {
+      "rank": 8,
+      "feature": "minute_volume",
+      "mean_abs_shap": 0.118478,
+      "mean_shap": 0.005585,
+      "std_shap": 0.233365,
+      "share_pct": 3.43
+    },
+    {
+      "rank": 9,
+      "feature": "map_nbp",
+      "mean_abs_shap": 0.109243,
+      "mean_shap": 0.000933,
+      "std_shap": 0.15595,
+      "share_pct": 3.17
+    },
+    {
+      "rank": 10,
+      "feature": "tidal_volume_obs",
+      "mean_abs_shap": 0.10473,
+      "mean_shap": -0.006244,
+      "std_shap": 0.13199,
+      "share_pct": 3.04
+    },
+    {
+      "rank": 11,
+      "feature": "lactate",
+      "mean_abs_shap": 0.073249,
+      "mean_shap": 0.007513,
+      "std_shap": 0.161072,
+      "share_pct": 2.12
+    },
+    {
+      "rank": 12,
+      "feature": "driving_pressure",
+      "mean_abs_shap": 0.063471,
+      "mean_shap": 0.006474,
+      "std_shap": 0.192497,
+      "share_pct": 1.84
+    },
+    {
+      "rank": 13,
+      "feature": "paco2",
+      "mean_abs_shap": 0.061062,
+      "mean_shap": -0.010268,
+      "std_shap": 0.087866,
+      "share_pct": 1.77
+    },
+    {
+      "rank": 14,
+      "feature": "mean_arterial_pressure",
+      "mean_abs_shap": 0.055541,
+      "mean_shap": 0.00148,
+      "std_shap": 0.112284,
+      "share_pct": 1.61
+    },
+    {
+      "rank": 15,
+      "feature": "respiratory_rate",
+      "mean_abs_shap": 0.055326,
+      "mean_shap": -0.003917,
+      "std_shap": 0.094021,
+      "share_pct": 1.6
+    }
+  ]
+}
