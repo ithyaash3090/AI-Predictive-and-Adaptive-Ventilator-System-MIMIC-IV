@@ -11,6 +11,9 @@ const INITIAL_DASHBOARD_STATE = {
   diagnosisReport: null,
   activeTab: "monitor",
   autonomousMode: false,
+  alertSoundEnabled: false,
+  activeAlarm: null,
+  alarmBannerDismissed: false,
   isLoadingPatient: false,
   lastUpdatedAt: null,
   charts: {
@@ -361,6 +364,14 @@ function renderLongitudinalTelemetry(ts) {
   // 3. Predictive Risk Gauge
   const risk = currentStep.predicted_risk_xgb != null ? currentStep.predicted_risk_xgb : 0.20;
   updateRiskGauge(risk);
+
+  // 3b. Dynamic High-Risk Visual Alarm Banner & Opt-In Web Audio Chime
+  evaluateVisualAlarmBanner({
+    spo2: parseFloat(spo2),
+    driving_pressure: parseFloat(dp),
+    rox_index: parseFloat(rox),
+    plateau_pressure: computedPlateau,
+  }, risk);
 
   // 3. Clinical Risk Drivers
   renderRiskDrivers(currentStep);
@@ -1065,6 +1076,141 @@ function updateSimSeverity(val) {
   else label.innerText = "Acute Severe ARDS";
 }
 
+/**
+ * Toggles opt-in Web Audio API clinical alert synthesis (muted by default).
+ */
+function toggleAlertSound() {
+  const nextEnabled = !dashboardState.getState().alertSoundEnabled;
+  dashboardState.setState({ alertSoundEnabled: nextEnabled });
+
+  const btn = document.getElementById("btn-alert-sound-toggle");
+  const label = document.getElementById("alert-sound-label");
+  if (btn) {
+    btn.setAttribute("aria-pressed", nextEnabled ? "true" : "false");
+    btn.setAttribute(
+      "aria-label",
+      nextEnabled
+        ? "Toggle clinical alert sound (currently enabled)"
+        : "Toggle clinical alert sound (currently muted)"
+    );
+    btn.classList.toggle("sound-enabled", nextEnabled);
+  }
+  if (label) {
+    label.innerText = nextEnabled ? "Audio: ON" : "Audio: MUTED";
+  }
+  if (nextEnabled) {
+    playAlertTone("normal");
+    showToast("Clinical alert audio enabled.", "supervised");
+  } else {
+    showToast("Clinical alert audio muted.", "normal");
+  }
+  return nextEnabled;
+}
+
+/**
+ * Synthesizes a subtle clinical alert tone via Web Audio API only when
+ * explicitly enabled by the clinician (no external audio assets).
+ */
+function playAlertTone(severity = "warning") {
+  if (!dashboardState.getState().alertSoundEnabled) {
+    return false;
+  }
+  const AudioCtx = typeof window !== "undefined"
+    ? (window.AudioContext || window.webkitAudioContext)
+    : null;
+  if (!AudioCtx) {
+    return false;
+  }
+
+  try {
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = severity === "critical" ? "triangle" : "sine";
+    osc.frequency.setValueAtTime(severity === "critical" ? 880 : 660, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+    return true;
+  } catch (err) {
+    console.warn("Web Audio alert synthesis skipped:", err);
+    return false;
+  }
+}
+
+/**
+ * Evaluates risk and telemetry thresholds to render or clear the visual alarm banner.
+ */
+function evaluateVisualAlarmBanner(telemetry, risk) {
+  const safeRisk = clampRiskProbability(risk);
+  const spo2 = telemetry && telemetry.spo2 != null ? parseFloat(telemetry.spo2) : null;
+  const dp = telemetry && telemetry.driving_pressure != null ? parseFloat(telemetry.driving_pressure) : null;
+  const rox = telemetry && telemetry.rox_index != null ? parseFloat(telemetry.rox_index) : null;
+  const plateau = telemetry && telemetry.plateau_pressure != null ? parseFloat(telemetry.plateau_pressure) : null;
+
+  let alarm = null;
+  if (safeRisk >= 0.75 || (spo2 !== null && spo2 < 90.0) || (plateau !== null && plateau > 30.0) || (rox !== null && rox < 4.88)) {
+    alarm = {
+      key: "critical_deterioration",
+      severity: "critical",
+      badgeText: "CRITICAL ALARM",
+      message: `High-risk respiratory deterioration alert (Risk ${Math.round(safeRisk * 100)}%, SpO2 ${spo2 != null ? spo2.toFixed(1) : "--"}%, DeltaP ${dp != null ? dp.toFixed(1) : "--"} cmH2O).`,
+    };
+  } else if (safeRisk >= 0.50 || (dp !== null && dp > 14.0)) {
+    alarm = {
+      key: "warning_threshold",
+      severity: "warning",
+      badgeText: "WARNING ALERT",
+      message: `Elevated clinical risk or lung strain detected (Risk ${Math.round(safeRisk * 100)}%, DeltaP ${dp != null ? dp.toFixed(1) : "--"} cmH2O).`,
+    };
+  }
+
+  const prevAlarm = dashboardState.getState().activeAlarm;
+  const dismissed = dashboardState.getState().alarmBannerDismissed;
+
+  if (!alarm) {
+    dashboardState.setState({ activeAlarm: null, alarmBannerDismissed: false });
+    renderAlarmBanner(null);
+    return null;
+  }
+
+  const isNewAlarm = !prevAlarm || prevAlarm.key !== alarm.key;
+  if (isNewAlarm) {
+    dashboardState.setState({ activeAlarm: alarm, alarmBannerDismissed: false });
+    renderAlarmBanner(alarm);
+    playAlertTone(alarm.severity);
+  } else if (!dismissed) {
+    dashboardState.setState({ activeAlarm: alarm });
+    renderAlarmBanner(alarm);
+  }
+  return alarm;
+}
+
+function renderAlarmBanner(alarm) {
+  const banner = document.getElementById("clinical-alarm-banner");
+  const severityEl = document.getElementById("alarm-banner-severity");
+  const messageEl = document.getElementById("alarm-banner-message");
+  if (!banner || !severityEl || !messageEl) return;
+
+  if (!alarm) {
+    banner.className = "alarm-banner alarm-hidden";
+    return;
+  }
+
+  banner.className = `alarm-banner alarm-banner-${alarm.severity}`;
+  severityEl.className = alarm.severity === "critical" ? "badge badge-critical" : "badge badge-warning";
+  severityEl.innerText = alarm.badgeText;
+  messageEl.innerText = alarm.message;
+}
+
+function dismissAlarmBanner() {
+  dashboardState.setState({ alarmBannerDismissed: true });
+  renderAlarmBanner(null);
+}
+
 // -------------------------------------------------------------
 // MODULE 5: Patient-ID Respiratory Screening & Disease Breakdown
 // -------------------------------------------------------------
@@ -1301,5 +1447,9 @@ if (typeof module !== "undefined" && module.exports) {
     computeRiskDashOffset,
     getRiskGaugeTier,
     updateRiskGauge,
+    toggleAlertSound,
+    playAlertTone,
+    evaluateVisualAlarmBanner,
+    dismissAlarmBanner,
   };
 }
