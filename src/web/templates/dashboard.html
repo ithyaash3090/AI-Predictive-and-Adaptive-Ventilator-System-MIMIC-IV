@@ -58,6 +58,10 @@
 
     <!-- Station Telemetry Indicator -->
     <div class="system-status">
+      <button type="button" class="alert-sound-btn" id="btn-alert-sound-toggle" aria-pressed="false" aria-label="Toggle clinical alert sound (currently muted)" onclick="toggleAlertSound()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <span id="alert-sound-label">Audio: MUTED</span>
+      </button>
       <div class="pulse-indicator"></div>
       <div>
         <div style="font-weight: 600; color: #f8fafc;">STATION ACTIVE</div>
@@ -92,6 +96,15 @@
           <span class="badge badge-crimson" id="badge-deterioration-flag" role="status" aria-live="polite" style="display: none;">Deterioration Event Documented</span>
         </div>
       </section>
+
+      <!-- Dynamic High-Risk Visual Alarm Banner -->
+      <div id="clinical-alarm-banner" class="alarm-banner alarm-hidden" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="alarm-banner-content">
+          <span class="badge badge-critical" id="alarm-banner-severity">CRITICAL ALARM</span>
+          <span class="alarm-banner-text" id="alarm-banner-message">Monitoring physiological thresholds...</span>
+        </div>
+        <button type="button" class="alarm-dismiss-btn" id="btn-dismiss-alarm" aria-label="Dismiss visual alarm banner" onclick="dismissAlarmBanner()">Dismiss</button>
+      </div>
 
       <!-- Grid: Risk Gauge (Left), Realtime Vitals & Graphs (Center), Recommendation Card (Right) -->
       <div class="grid-top">
