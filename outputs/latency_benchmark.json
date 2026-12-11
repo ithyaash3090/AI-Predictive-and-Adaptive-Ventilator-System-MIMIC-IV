@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0.0",
+  "budget_ms": 50.0,
+  "n_features": 28,
+  "batch_size": 256,
+  "all_within_budget": true,
+  "models": [
+    {
+      "model": "Logistic Regression",
+      "single_sample": {
+        "n_runs": 100,
+        "batch_size": 1,
+        "mean_ms": 0.49877599987667054,
+        "p95_ms": 0.6916349972016174,
+        "p99_ms": 0.939288988884073,
+        "min_ms": 0.38240000139921904,
+        "max_ms": 0.9876999829430133,
+        "per_sample_mean_ms": 0.49877599987667054
+      },
+      "batch": {
+        "n_runs": 30,
+        "batch_size": 256,
+        "mean_ms": 0.5446133320219815,
+        "p95_ms": 0.7142299917177296,
+        "p99_ms": 0.7820599866681732,
+        "min_ms": 0.4975999763701111,
+        "max_ms": 0.8011999889276922,
+        "per_sample_mean_ms": 0.002127395828210865
+      },
+      "budget_ms": 50.0,
+      "within_budget": true
+    },
+    {
+      "model": "Random Forest",
+      "single_sample": {
+        "n_runs": 100,
+        "batch_size": 1,
+        "mean_ms": 7.688135002099443,
+        "p95_ms": 10.226609992969314,
+        "p99_ms": 11.699431993765756,
+        "min_ms": 5.075200024293736,
+        "max_ms": 11.762000009184703,
+        "per_sample_mean_ms": 7.688135002099443
+      },
+      "batch": {
+        "n_runs": 30,
+        "batch_size": 256,
+        "mean_ms": 7.894519999778519,
+        "p95_ms": 8.959720005805137,
+        "p99_ms": 9.208536990918219,
+        "min_ms": 5.957699991995469,
+        "max_ms": 9.247599984519184,
+        "per_sample_mean_ms": 0.03083796874913484
+      },
+      "budget_ms": 50.0,
+      "within_budget": true
+    },
+    {
+      "model": "LightGBM",
+      "single_sample": {
+        "n_runs": 100,
+        "batch_size": 1,
+        "mean_ms": 0.5223819994716905,
+        "p95_ms": 0.7620400036103092,
+        "p99_ms": 1.0529159809811994,
+        "min_ms": 0.39909998304210603,
+        "max_ms": 1.4801999786868691,
+        "per_sample_mean_ms": 0.5223819994716905
+      },
+      "batch": {
+        "n_runs": 30,
+        "batch_size": 256,
+        "mean_ms": 1.6601066667741786,
+        "p95_ms": 2.3378900063107717,
+        "p99_ms": 2.4337479981477372,
+        "min_ms": 1.269300002604723,
+        "max_ms": 2.4449999909847975,
+        "per_sample_mean_ms": 0.006484791667086635
+      },
+      "budget_ms": 50.0,
+      "within_budget": true
+    },
+    {
+      "model": "XGBoost",
+      "single_sample": {
+        "n_runs": 100,
+        "batch_size": 1,
+        "mean_ms": 0.3278690006118268,
+        "p95_ms": 0.43481001775944605,
+        "p99_ms": 0.6375439910334557,
+        "min_ms": 0.24950000806711614,
+        "max_ms": 1.057699992088601,
+        "per_sample_mean_ms": 0.3278690006118268
+      },
+      "batch": {
+        "n_runs": 30,
+        "batch_size": 256,
+        "mean_ms": 0.8910433331038803,
+        "p95_ms": 1.4368349991855207,
+        "p99_ms": 1.6520569837302903,
+        "min_ms": 0.6811999774072319,
+        "max_ms": 1.7061999824363738,
+        "per_sample_mean_ms": 0.0034806380199370324
+      },
+      "budget_ms": 50.0,
+      "within_budget": true
+    }
+  ]
+}
