@@ -1,0 +1,310 @@
+{
+  "schema_version": "1.0.0",
+  "metrics_tracked": [
+    "auroc",
+    "auprc",
+    "f1",
+    "sensitivity",
+    "specificity",
+    "brier"
+  ],
+  "models": {
+    "Logistic Regression": {
+      "model": "Logistic Regression",
+      "n_folds": 1,
+      "aggregate": {
+        "auroc": {
+          "mean": 0.7697310974399971,
+          "std": 0.0,
+          "min": 0.7697310974399971,
+          "max": 0.7697310974399971
+        },
+        "auprc": {
+          "mean": 0.4285738658821566,
+          "std": 0.0,
+          "min": 0.4285738658821566,
+          "max": 0.4285738658821566
+        },
+        "f1": {
+          "mean": 0.2980607177706528,
+          "std": 0.0,
+          "min": 0.2980607177706528,
+          "max": 0.2980607177706528
+        },
+        "sensitivity": {
+          "mean": 0.20553329282472083,
+          "std": 0.0,
+          "min": 0.20553329282472083,
+          "max": 0.20553329282472083
+        },
+        "specificity": {
+          "mean": 0.9748229921183256,
+          "std": 0.0,
+          "min": 0.9748229921183256,
+          "max": 0.9748229921183256
+        },
+        "brier": {
+          "mean": 0.11445888063590912,
+          "std": 0.0,
+          "min": 0.11445888063590912,
+          "max": 0.11445888063590912
+        }
+      },
+      "folds": [
+        {
+          "fold_index": 0,
+          "train_size": null,
+          "val_size": null,
+          "train_subjects_count": null,
+          "val_subjects_count": null,
+          "auroc": 0.7697310974399971,
+          "auprc": 0.4285738658821566,
+          "f1": 0.2980607177706528,
+          "sensitivity": 0.20553329282472083,
+          "specificity": 0.9748229921183256,
+          "brier": 0.11445888063590912
+        }
+      ]
+    },
+    "Random Forest": {
+      "model": "Random Forest",
+      "n_folds": 1,
+      "aggregate": {
+        "auroc": {
+          "mean": 0.9389442969458127,
+          "std": 0.0,
+          "min": 0.9389442969458127,
+          "max": 0.9389442969458127
+        },
+        "auprc": {
+          "mean": 0.8440320873789536,
+          "std": 0.0,
+          "min": 0.8440320873789536,
+          "max": 0.8440320873789536
+        },
+        "f1": {
+          "mean": 0.8410410853099644,
+          "std": 0.0,
+          "min": 0.8410410853099644,
+          "max": 0.8410410853099644
+        },
+        "sensitivity": {
+          "mean": 0.7784445242052807,
+          "std": 0.0,
+          "min": 0.7784445242052807,
+          "max": 0.7784445242052807
+        },
+        "specificity": {
+          "mean": 0.9863181722097675,
+          "std": 0.0,
+          "min": 0.9863181722097675,
+          "max": 0.9863181722097675
+        },
+        "brier": {
+          "mean": 0.04509847064707344,
+          "std": 0.0,
+          "min": 0.04509847064707344,
+          "max": 0.04509847064707344
+        }
+      },
+      "folds": [
+        {
+          "fold_index": 0,
+          "train_size": null,
+          "val_size": null,
+          "train_subjects_count": null,
+          "val_subjects_count": null,
+          "auroc": 0.9389442969458127,
+          "auprc": 0.8440320873789536,
+          "f1": 0.8410410853099644,
+          "sensitivity": 0.7784445242052807,
+          "specificity": 0.9863181722097675,
+          "brier": 0.04509847064707344
+        }
+      ]
+    },
+    "LightGBM": {
+      "model": "LightGBM",
+      "n_folds": 1,
+      "aggregate": {
+        "auroc": {
+          "mean": 0.9266663809393227,
+          "std": 0.0,
+          "min": 0.9266663809393227,
+          "max": 0.9266663809393227
+        },
+        "auprc": {
+          "mean": 0.8260986671363806,
+          "std": 0.0,
+          "min": 0.8260986671363806,
+          "max": 0.8260986671363806
+        },
+        "f1": {
+          "mean": 0.8258542997191004,
+          "std": 0.0,
+          "min": 0.8258542997191004,
+          "max": 0.8258542997191004
+        },
+        "sensitivity": {
+          "mean": 0.7710647570577668,
+          "std": 0.0,
+          "min": 0.7710647570577668,
+          "max": 0.7710647570577668
+        },
+        "specificity": {
+          "mean": 0.9803873931707237,
+          "std": 0.0,
+          "min": 0.9803873931707237,
+          "max": 0.9803873931707237
+        },
+        "brier": {
+          "mean": 0.04662014466958462,
+          "std": 0.0,
+          "min": 0.04662014466958462,
+          "max": 0.04662014466958462
+        }
+      },
+      "folds": [
+        {
+          "fold_index": 0,
+          "train_size": null,
+          "val_size": null,
+          "train_subjects_count": null,
+          "val_subjects_count": null,
+          "auroc": 0.9266663809393227,
+          "auprc": 0.8260986671363806,
+          "f1": 0.8258542997191004,
+          "sensitivity": 0.7710647570577668,
+          "specificity": 0.9803873931707237,
+          "brier": 0.04662014466958462
+        }
+      ]
+    },
+    "XGBoost": {
+      "model": "XGBoost",
+      "n_folds": 1,
+      "aggregate": {
+        "auroc": {
+          "mean": 0.9314400890356953,
+          "std": 0.0,
+          "min": 0.9314400890356953,
+          "max": 0.9314400890356953
+        },
+        "auprc": {
+          "mean": 0.8319385580028424,
+          "std": 0.0,
+          "min": 0.8319385580028424,
+          "max": 0.8319385580028424
+        },
+        "f1": {
+          "mean": 0.8314728904963402,
+          "std": 0.0,
+          "min": 0.8314728904963402,
+          "max": 0.8314728904963402
+        },
+        "sensitivity": {
+          "mean": 0.7738994538870141,
+          "std": 0.0,
+          "min": 0.7738994538870141,
+          "max": 0.7738994538870141
+        },
+        "specificity": {
+          "mean": 0.9820666221654804,
+          "std": 0.0,
+          "min": 0.9820666221654804,
+          "max": 0.9820666221654804
+        },
+        "brier": {
+          "mean": 0.04591661669040038,
+          "std": 0.0,
+          "min": 0.04591661669040038,
+          "max": 0.04591661669040038
+        }
+      },
+      "folds": [
+        {
+          "fold_index": 0,
+          "train_size": null,
+          "val_size": null,
+          "train_subjects_count": null,
+          "val_subjects_count": null,
+          "auroc": 0.9314400890356953,
+          "auprc": 0.8319385580028424,
+          "f1": 0.8314728904963402,
+          "sensitivity": 0.7738994538870141,
+          "specificity": 0.9820666221654804,
+          "brier": 0.04591661669040038
+        }
+      ]
+    }
+  },
+  "comparison": [
+    {
+      "model": "Logistic Regression",
+      "n_folds": 1,
+      "auroc_mean": 0.7697310974399971,
+      "auroc_std": 0.0,
+      "auprc_mean": 0.4285738658821566,
+      "auprc_std": 0.0,
+      "f1_mean": 0.2980607177706528,
+      "f1_std": 0.0,
+      "sensitivity_mean": 0.20553329282472083,
+      "sensitivity_std": 0.0,
+      "specificity_mean": 0.9748229921183256,
+      "specificity_std": 0.0,
+      "brier_mean": 0.11445888063590912,
+      "brier_std": 0.0
+    },
+    {
+      "model": "Random Forest",
+      "n_folds": 1,
+      "auroc_mean": 0.9389442969458127,
+      "auroc_std": 0.0,
+      "auprc_mean": 0.8440320873789536,
+      "auprc_std": 0.0,
+      "f1_mean": 0.8410410853099644,
+      "f1_std": 0.0,
+      "sensitivity_mean": 0.7784445242052807,
+      "sensitivity_std": 0.0,
+      "specificity_mean": 0.9863181722097675,
+      "specificity_std": 0.0,
+      "brier_mean": 0.04509847064707344,
+      "brier_std": 0.0
+    },
+    {
+      "model": "LightGBM",
+      "n_folds": 1,
+      "auroc_mean": 0.9266663809393227,
+      "auroc_std": 0.0,
+      "auprc_mean": 0.8260986671363806,
+      "auprc_std": 0.0,
+      "f1_mean": 0.8258542997191004,
+      "f1_std": 0.0,
+      "sensitivity_mean": 0.7710647570577668,
+      "sensitivity_std": 0.0,
+      "specificity_mean": 0.9803873931707237,
+      "specificity_std": 0.0,
+      "brier_mean": 0.04662014466958462,
+      "brier_std": 0.0
+    },
+    {
+      "model": "XGBoost",
+      "n_folds": 1,
+      "auroc_mean": 0.9314400890356953,
+      "auroc_std": 0.0,
+      "auprc_mean": 0.8319385580028424,
+      "auprc_std": 0.0,
+      "f1_mean": 0.8314728904963402,
+      "f1_std": 0.0,
+      "sensitivity_mean": 0.7738994538870141,
+      "sensitivity_std": 0.0,
+      "specificity_mean": 0.9820666221654804,
+      "specificity_std": 0.0,
+      "brier_mean": 0.04591661669040038,
+      "brier_std": 0.0
+    }
+  ],
+  "metadata": {
+    "source": "outputs\\respiratory_model_performance.json"
+  }
+}
