@@ -889,6 +889,89 @@ body {
   margin-bottom: 0.35rem;
 }
 
+/* Clinical Indicator Tooltips */
+.clinical-tooltip-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.3rem;
+  vertical-align: middle;
+}
+
+.clinical-tooltip-trigger {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--transition-fast),
+              border-color var(--transition-fast),
+              background-color var(--transition-fast);
+}
+
+.clinical-tooltip-trigger:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-cyan);
+  background: var(--bg-card-hover);
+}
+
+.clinical-tooltip-trigger:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+  color: var(--text-primary);
+}
+
+.clinical-tooltip-content {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(250px, calc(100vw - 2rem));
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-focus);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-main);
+  font-size: 0.74rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  z-index: 250;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), visibility var(--transition-fast);
+}
+
+.clinical-tooltip-wrapper:hover .clinical-tooltip-content,
+.clinical-tooltip-wrapper:focus-within .clinical-tooltip-content {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 768px) {
+  .clinical-tooltip-content {
+    left: 0;
+    transform: none;
+    max-width: min(230px, calc(100vw - 2.5rem));
+  }
+}
+
 /* State indicator borders on telemetry tiles */
 .telemetry-tile.state-normal {
   border-left: 3px solid var(--status-normal);
@@ -1368,7 +1451,9 @@ body {
   }
 
   .risk-progress-fill,
-  .driver-contribution-fill {
+  .driver-contribution-fill,
+  .clinical-tooltip-content,
+  .clinical-tooltip-trigger {
     transition: none !important;
   }
 }
