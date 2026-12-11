@@ -19,6 +19,7 @@ const INITIAL_DASHBOARD_STATE = {
   charts: {
     timeseriesChart: null,
     rocChart: null,
+    featureImportanceChart: null,
     simSpo2Chart: null,
     simDpChart: null,
   },
@@ -811,96 +812,221 @@ function openModifyModal() {
 // -------------------------------------------------------------
 // MODULE 3: Benchmarks & Explainability
 // -------------------------------------------------------------
+const BENCHMARK_PREFERRED_ORDER = [
+  "Logistic Regression",
+  "Random Forest",
+  "LightGBM",
+  "XGBoost",
+];
+
+const BENCHMARK_CURVE_PALETTE = {
+  "XGBoost": { color: "#00f2fe", width: 2.5, dash: [] },
+  "LightGBM": { color: "#3b82f6", width: 2, dash: [] },
+  "Random Forest": { color: "#10b981", width: 1.75, dash: [3, 3] },
+  "Logistic Regression": { color: "#94a3b8", width: 1.5, dash: [5, 5] },
+};
+
+function formatBenchmarkMetric(value, decimals = 4, asPercent = false) {
+  const num = typeof value === "number" ? value : parseFloat(value);
+  if (!Number.isFinite(num)) {
+    return "--";
+  }
+  if (asPercent) {
+    return `${(num * 100).toFixed(decimals)}%`;
+  }
+  return num.toFixed(decimals);
+}
+
+function formatMetricWithStd(value, stdValue, decimals = 4) {
+  const base = formatBenchmarkMetric(value, decimals, false);
+  if (base === "--") {
+    return base;
+  }
+  const stdNum = typeof stdValue === "number" ? stdValue : parseFloat(stdValue);
+  if (!Number.isFinite(stdNum)) {
+    return base;
+  }
+  return `${base} &plusmn; ${stdNum.toFixed(decimals)}`;
+}
+
+function getAvailableBenchmarkModels(data) {
+  if (!data || typeof data !== "object") {
+    return [];
+  }
+  const seen = new Set();
+  const ordered = [];
+
+  BENCHMARK_PREFERRED_ORDER.forEach(name => {
+    const entry = data[name];
+    if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      seen.add(name);
+      ordered.push(name);
+    }
+  });
+
+  Object.keys(data).forEach(key => {
+    if (seen.has(key)) return;
+    const entry = data[key];
+    if (
+      entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      (entry.auroc != null || entry.auprc != null || entry.f1 != null || entry.brier != null)
+    ) {
+      ordered.push(key);
+    }
+  });
+
+  return ordered;
+}
+
+function findTopBenchmarkModel(data, modelNames = null) {
+  const candidates = Array.isArray(modelNames) ? modelNames : getAvailableBenchmarkModels(data);
+  let bestName = null;
+  let bestAuroc = -Infinity;
+
+  candidates.forEach(name => {
+    const m = data && data[name];
+    const score = m && m.auroc != null ? parseFloat(m.auroc) : NaN;
+    if (Number.isFinite(score) && score > bestAuroc) {
+      bestAuroc = score;
+      bestName = name;
+    }
+  });
+
+  return bestName;
+}
+
+function cleanupBenchmarkCharts() {
+  const charts = (dashboardState.getState().charts) || {};
+  if (charts.rocChart && typeof charts.rocChart.destroy === "function") {
+    charts.rocChart.destroy();
+  }
+  if (charts.featureImportanceChart && typeof charts.featureImportanceChart.destroy === "function") {
+    charts.featureImportanceChart.destroy();
+  }
+  dashboardState.setState({
+    charts: {
+      rocChart: null,
+      featureImportanceChart: null,
+    },
+  });
+}
+
+function renderBenchmarkFallback(message = "Benchmark metrics unavailable.") {
+  const tbody = document.getElementById("benchmark-table-body");
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 1rem;">${escapeHtml(message)}</td></tr>`;
+  }
+  const featContainer = document.getElementById("feature-importance-bars");
+  if (featContainer) {
+    featContainer.innerHTML = `<div style="color: var(--text-muted); font-size: 0.85rem;">${escapeHtml(message)}</div>`;
+  }
+  cleanupBenchmarkCharts();
+}
+
+function renderBenchmarkTable(data) {
+  const tbody = document.getElementById("benchmark-table-body");
+  if (!tbody) return [];
+
+  tbody.innerHTML = "";
+  const models = getAvailableBenchmarkModels(data);
+  if (models.length === 0) {
+    renderBenchmarkFallback("No benchmark model metrics returned by /api/benchmark.");
+    return [];
+  }
+
+  const topModel = findTopBenchmarkModel(data, models);
+
+  models.forEach(mName => {
+    const m = data[mName] || {};
+    const row = document.createElement("tr");
+    const isBest = mName === topModel;
+    const bestBadge = isBest ? ' <span class="badge badge-cyan" style="margin-left: 0.35rem; font-size: 0.65rem;">TOP</span>' : "";
+    const aurocTxt = formatMetricWithStd(m.auroc, m.auroc_std, 4);
+    const auprcTxt = formatMetricWithStd(m.auprc, m.auprc_std, 4);
+    const sensTxt = formatBenchmarkMetric(m.sensitivity, 1, true);
+    const specTxt = formatBenchmarkMetric(m.specificity, 1, true);
+    const precTxt = formatBenchmarkMetric(m.precision, 1, true);
+    const f1Txt = formatBenchmarkMetric(m.f1, 4, false);
+    const brierRaw = m.brier_calibrated != null ? m.brier_calibrated : m.brier;
+    const brierTxt = formatBenchmarkMetric(brierRaw, 4, false);
+    const calSuffix = m.brier_calibrated != null ? ' <span style="font-size: 0.68rem; color: var(--text-muted);">(cal)</span>' : "";
+
+    row.innerHTML = `
+      <td style="font-weight: 600; color: #fff;">${escapeHtml(mName)}${bestBadge}</td>
+      <td class="${isBest ? "highlight-best" : ""}">${aurocTxt}</td>
+      <td class="${isBest ? "highlight-best" : ""}">${auprcTxt}</td>
+      <td>${sensTxt}</td>
+      <td class="${isBest ? "highlight-best" : ""}">${specTxt}</td>
+      <td>${precTxt}</td>
+      <td>${f1Txt}</td>
+      <td>${brierTxt}${calSuffix}</td>
+    `;
+    tbody.appendChild(row);
+  });
+
+  return models;
+}
+
 async function loadBenchmarks() {
   try {
     const res = await fetch("/api/benchmark");
+    if (!res || !res.ok) {
+      renderBenchmarkFallback("Unable to load benchmark metrics from /api/benchmark.");
+      return null;
+    }
     const data = await res.json();
-    if (!data || !data["XGBoost"]) return;
+    const models = getAvailableBenchmarkModels(data);
+    if (models.length === 0) {
+      renderBenchmarkFallback("No benchmark model metrics available.");
+      return null;
+    }
 
-    // 1. Populate table
-    const tbody = document.getElementById("benchmark-table-body");
-    tbody.innerHTML = "";
-
-    const models = ["Logistic Regression", "Random Forest", "LightGBM", "XGBoost"];
-    models.forEach(mName => {
-      const m = data[mName];
-      if (!m) return;
-      const row = document.createElement("tr");
-      const isXgb = mName === "XGBoost";
-      const aurocStdTxt = m.auroc_std != null ? ` &plusmn; ${m.auroc_std}` : "";
-      const auprcStdTxt = m.auprc_std != null ? ` &plusmn; ${m.auprc_std}` : "";
-      const precVal = m.precision != null ? `${(m.precision * 100).toFixed(1)}%` : "--";
-      row.innerHTML = `
-        <td style="font-weight: 600; color: #fff;">${mName}</td>
-        <td class="${isXgb ? 'highlight-best' : ''}">${m.auroc.toFixed(4)}${aurocStdTxt}</td>
-        <td class="${isXgb ? 'highlight-best' : ''}">${m.auprc.toFixed(4)}${auprcStdTxt}</td>
-        <td>${(m.sensitivity * 100).toFixed(1)}%</td>
-        <td class="${isXgb ? 'highlight-best' : ''}">${(m.specificity * 100).toFixed(1)}%</td>
-        <td>${precVal}</td>
-        <td>${m.f1.toFixed(4)}</td>
-        <td>${m.brier.toFixed(4)}</td>
-      `;
-      tbody.appendChild(row);
-    });
-
-    // 2. Render ROC Curves
+    renderBenchmarkTable(data);
     renderRocChart(data);
-
-    // 3. Render Top Features
     renderFeatureImportance(data.top_features);
-
+    return data;
   } catch (err) {
     console.error("Error loading benchmark:", err);
+    renderBenchmarkFallback("Error loading benchmark metrics.");
+    return null;
   }
 }
 
 function renderRocChart(data) {
-  const ctx = document.getElementById("roc-chart").getContext("2d");
-  const xgbRoc = data["XGBoost"] ? data["XGBoost"].roc_curve : null;
-  const lgbRoc = data["LightGBM"] ? data["LightGBM"].roc_curve : null;
-  const rfRoc = data["Random Forest"] ? data["Random Forest"].roc_curve : null;
-  const lrRoc = data["Logistic Regression"] ? data["Logistic Regression"].roc_curve : null;
-
   const existingRocChart = dashboardState.getState().charts.rocChart;
-  if (existingRocChart) existingRocChart.destroy();
+  if (existingRocChart && typeof existingRocChart.destroy === "function") {
+    existingRocChart.destroy();
+  }
+  dashboardState.setState({ charts: { rocChart: null } });
 
+  const canvas = document.getElementById("roc-chart");
+  if (!canvas || typeof canvas.getContext !== "function") return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || typeof Chart === "undefined") return null;
+
+  const models = getAvailableBenchmarkModels(data);
   const datasets = [];
-  if (xgbRoc) {
+  models.forEach((mName, idx) => {
+    const m = data[mName];
+    const roc = m && m.roc_curve;
+    if (!roc || !Array.isArray(roc.fpr) || !Array.isArray(roc.tpr)) return;
+    const style = BENCHMARK_CURVE_PALETTE[mName] || {
+      color: idx % 2 === 0 ? "#38bdf8" : "#a78bfa",
+      width: 1.75,
+      dash: [],
+    };
+    const aucTxt = formatBenchmarkMetric(m.auroc, 4, false);
     datasets.push({
-      label: `XGBoost (AUC = ${data["XGBoost"].auroc})`,
-      data: xgbRoc.fpr.map((x, i) => ({ x: x, y: xgbRoc.tpr[i] })),
-      borderColor: "#00f2fe",
-      borderWidth: 2.5,
-      tension: 0.1
+      label: `${mName} (AUC = ${aucTxt})`,
+      data: roc.fpr.map((x, i) => ({ x: x, y: roc.tpr[i] })),
+      borderColor: style.color,
+      borderWidth: style.width,
+      borderDash: style.dash,
+      tension: 0.1,
     });
-  }
-  if (lgbRoc) {
-    datasets.push({
-      label: `LightGBM (AUC = ${data["LightGBM"].auroc})`,
-      data: lgbRoc.fpr.map((x, i) => ({ x: x, y: lgbRoc.tpr[i] })),
-      borderColor: "#3b82f6",
-      borderWidth: 2,
-      tension: 0.1
-    });
-  }
-  if (rfRoc) {
-    datasets.push({
-      label: `Random Forest (AUC = ${data["Random Forest"].auroc})`,
-      data: rfRoc.fpr.map((x, i) => ({ x: x, y: rfRoc.tpr[i] })),
-      borderColor: "#10b981",
-      borderWidth: 1.5,
-      borderDash: [3, 3]
-    });
-  }
-  if (lrRoc) {
-    datasets.push({
-      label: `Logistic Regression (AUC = ${data["Logistic Regression"].auroc})`,
-      data: lrRoc.fpr.map((x, i) => ({ x: x, y: lrRoc.tpr[i] })),
-      borderColor: "#94a3b8",
-      borderWidth: 1.5,
-      borderDash: [5, 5]
-    });
-  }
+  });
 
   const nextRocChart = new Chart(ctx, {
     type: "line",
@@ -909,37 +1035,53 @@ function renderRocChart(data) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { labels: { color: "#94a3b8", font: { size: 10 } } }
+        legend: { labels: { color: "#94a3b8", font: { size: 10 } } },
       },
       scales: {
         x: { type: "linear", min: 0, max: 1, title: { display: true, text: "False Positive Rate (1 - Specificity)", color: "#64748b" }, ticks: { color: "#64748b" } },
-        y: { type: "linear", min: 0, max: 1, title: { display: true, text: "True Positive Rate (Sensitivity)", color: "#64748b" }, ticks: { color: "#64748b" } }
-      }
-    }
+        y: { type: "linear", min: 0, max: 1, title: { display: true, text: "True Positive Rate (Sensitivity)", color: "#64748b" }, ticks: { color: "#64748b" } },
+      },
+    },
   });
 
   dashboardState.setState({
     charts: { rocChart: nextRocChart },
   });
+  return nextRocChart;
 }
 
 function renderFeatureImportance(features) {
-  const container = document.getElementById("feature-importance-bars");
-  container.innerHTML = "";
-  if (!features || features.length === 0) return;
+  const existingFeatChart = dashboardState.getState().charts.featureImportanceChart;
+  if (existingFeatChart && typeof existingFeatChart.destroy === "function") {
+    existingFeatChart.destroy();
+  }
+  dashboardState.setState({ charts: { featureImportanceChart: null } });
 
-  const maxImp = features[0].importance;
+  const container = document.getElementById("feature-importance-bars");
+  if (!container) return;
+  container.innerHTML = "";
+  if (!Array.isArray(features) || features.length === 0) {
+    container.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem;">No feature importance data available.</div>';
+    return;
+  }
+
+  const maxImp = Math.max(
+    ...features.map(f => (f && Number.isFinite(Number(f.importance)) ? Number(f.importance) : 0)),
+    1e-9
+  );
 
   features.slice(0, 10).forEach(f => {
+    const impVal = f && Number.isFinite(Number(f.importance)) ? Number(f.importance) : 0;
+    const featLabel = f && f.feature != null ? String(f.feature) : "unknown";
     const row = document.createElement("div");
     row.className = "feature-bar-row";
-    const percent = ((f.importance / maxImp) * 100).toFixed(0);
+    const percent = Math.min(100, Math.max(0, (impVal / maxImp) * 100)).toFixed(0);
     row.innerHTML = `
-      <div class="feature-name" title="${f.feature}">${f.feature}</div>
+      <div class="feature-name" title="${escapeHtml(featLabel)}">${escapeHtml(featLabel)}</div>
       <div class="bar-track">
         <div class="bar-fill" style="width: ${percent}%;"></div>
       </div>
-      <div class="bar-value">${f.importance.toFixed(3)}</div>
+      <div class="bar-value">${impVal.toFixed(3)}</div>
     `;
     container.appendChild(row);
   });
@@ -1565,6 +1707,16 @@ if (typeof module !== "undefined" && module.exports) {
     computeRiskDashOffset,
     getRiskGaugeTier,
     updateRiskGauge,
+    formatBenchmarkMetric,
+    formatMetricWithStd,
+    getAvailableBenchmarkModels,
+    findTopBenchmarkModel,
+    cleanupBenchmarkCharts,
+    renderBenchmarkFallback,
+    renderBenchmarkTable,
+    loadBenchmarks,
+    renderRocChart,
+    renderFeatureImportance,
     getLeadTimeUrgencyState,
     formatLeadTimeCountdown,
     computeEstimatedLeadTimeMinutes,
