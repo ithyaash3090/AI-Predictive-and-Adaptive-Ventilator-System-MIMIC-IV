@@ -148,9 +148,15 @@
               Predicted probability of respiratory deterioration in next <strong style="color: #fff;">4-6 hours</strong>.
             </div>
 
-            <div class="lead-time-banner">
-              <span style="color: var(--text-muted);">Early Warning Window</span>
-              <strong style="color: var(--accent-cyan); font-family: var(--font-mono);">3.83 Hours Lead</strong>
+            <div class="lead-time-banner lead-time-normal" id="lead-time-banner" role="status" aria-live="polite" aria-label="Early warning lead-time status">
+              <div class="lead-time-meta">
+                <span class="lead-time-title">Early Warning Window</span>
+                <span id="lead-time-urgency-badge" class="badge badge-emerald lead-time-badge">STABLE WINDOW</span>
+              </div>
+              <div class="lead-time-countdown-group">
+                <strong id="lead-time-countdown" class="lead-time-countdown">3h 50m</strong>
+                <span id="lead-time-subtext" class="lead-time-subtext">3.83 Hours Lead</span>
+              </div>
             </div>
           </div>
 
