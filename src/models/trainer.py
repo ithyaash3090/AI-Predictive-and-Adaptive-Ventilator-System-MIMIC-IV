@@ -1493,3 +1493,198 @@ class RespiratoryPredictorSuite:
         with open(meta_path, "w") as f:
             json.dump(data, f, indent=2)
         logger.info(f"Model registry metadata saved to {meta_path}")
+
+
+# =====================================================================
+# Model Artifact Serialization & Versioning (Task 7.8)
+# =====================================================================
+
+def _slugify_model_name(model_name: str) -> str:
+    """Normalize a human-readable model name into a filesystem-safe slug."""
+    cleaned = "".join(ch.lower() if ch.isalnum() else "_" for ch in str(model_name).strip())
+    while "__" in cleaned:
+        cleaned = cleaned.replace("__", "_")
+    return cleaned.strip("_") or "model"
+
+
+def _compute_feature_schema_hash(feature_names: Sequence[str]) -> str:
+    """Compute a deterministic SHA-256 prefix over the ordered feature schema."""
+    import hashlib
+    payload = "|".join(str(f) for f in feature_names).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+class ModelArtifactManager:
+    """
+    Manages deterministic versioned model artifacts and JSON manifest metadata
+    inside an output artifact directory (default: outputs/models/).
+    """
+
+    def __init__(self, artifact_dir: Union[str, os.PathLike[str]] = "outputs/models"):
+        self.artifact_dir = os.fspath(artifact_dir)
+        self.manifest_path = os.path.join(self.artifact_dir, "manifest.json")
+
+    def _load_manifest(self) -> Dict[str, Any]:
+        if not os.path.exists(self.manifest_path):
+            return {"models": {}}
+        with open(self.manifest_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or "models" not in data:
+            return {"models": {}}
+        return data
+
+    def _write_manifest(self, manifest: Dict[str, Any]) -> None:
+        os.makedirs(self.artifact_dir, exist_ok=True)
+        with open(self.manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+
+    def save_artifact(
+        self,
+        model: Any,
+        model_name: str,
+        feature_names: Sequence[str],
+        metrics: Optional[Dict[str, Any]] = None,
+        calibrated_threshold: float = 0.5,
+        extra_metadata: Optional[Dict[str, Any]] = None,
+        version: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Serialize a trained model alongside versioned JSON metadata."""
+        import joblib
+        from datetime import datetime, timezone
+
+        os.makedirs(self.artifact_dir, exist_ok=True)
+        slug = _slugify_model_name(model_name)
+        manifest = self._load_manifest()
+        existing_versions = manifest["models"].get(slug, {}).get("versions", [])
+
+        if version is None:
+            next_num = len(existing_versions) + 1
+            version_tag = f"v{next_num}"
+        else:
+            version_tag = str(version).strip()
+            if not version_tag:
+                raise ValueError("Explicit artifact version must be non-empty.")
+
+        artifact_filename = f"{slug}_{version_tag}.joblib"
+        meta_filename = f"{slug}_{version_tag}_meta.json"
+        artifact_path = os.path.join(self.artifact_dir, artifact_filename)
+        meta_path = os.path.join(self.artifact_dir, meta_filename)
+
+        joblib.dump(model, artifact_path)
+
+        features_list = [str(f) for f in feature_names]
+        metadata: Dict[str, Any] = {
+            "model_name": model_name,
+            "model_slug": slug,
+            "version": version_tag,
+            "artifact_file": artifact_filename,
+            "meta_file": meta_filename,
+            "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "feature_count": len(features_list),
+            "feature_names": features_list,
+            "feature_schema_hash": _compute_feature_schema_hash(features_list),
+            "calibrated_threshold": float(calibrated_threshold),
+            "metrics": dict(metrics) if metrics else {},
+            "extra_metadata": dict(extra_metadata) if extra_metadata else {},
+        }
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(metadata, f, indent=2)
+
+        filtered = [v for v in existing_versions if v.get("version") != version_tag]
+        filtered.append(metadata)
+        manifest["models"][slug] = {
+            "model_name": model_name,
+            "latest_version": version_tag,
+            "versions": filtered,
+        }
+        self._write_manifest(manifest)
+        return metadata
+
+    def list_artifacts(self, model_name: Optional[str] = None) -> Dict[str, Any]:
+        """List registered model versions from manifest.json."""
+        manifest = self._load_manifest()
+        if model_name is None:
+            return manifest["models"]
+        slug = _slugify_model_name(model_name)
+        return manifest["models"].get(slug, {})
+
+    def load_artifact(
+        self,
+        model_name: str,
+        version: str = "latest",
+        expected_features: Optional[Sequence[str]] = None,
+    ) -> Tuple[Any, Dict[str, Any]]:
+        """Load a versioned model artifact and validate its metadata/feature schema."""
+        import joblib
+
+        slug = _slugify_model_name(model_name)
+        manifest = self._load_manifest()
+        entry = manifest["models"].get(slug)
+        if not entry or not entry.get("versions"):
+            raise FileNotFoundError(f"No versioned artifacts found for model '{model_name}' in {self.artifact_dir}")
+
+        target_version = entry["latest_version"] if version == "latest" else version
+        meta = next((v for v in entry["versions"] if v.get("version") == target_version), None)
+        if meta is None:
+            raise FileNotFoundError(
+                f"Version '{target_version}' not found for model '{model_name}'."
+            )
+
+        artifact_path = os.path.join(self.artifact_dir, meta["artifact_file"])
+        if not os.path.exists(artifact_path):
+            raise FileNotFoundError(f"Missing model binary at {artifact_path}")
+
+        if expected_features is not None:
+            expected_hash = _compute_feature_schema_hash(expected_features)
+            if meta.get("feature_schema_hash") != expected_hash:
+                raise ValueError(
+                    f"Feature schema mismatch for '{model_name}' ({target_version}): "
+                    f"expected {list(expected_features)}, artifact has {meta.get('feature_names')}."
+                )
+
+        model = joblib.load(artifact_path)
+        return model, meta
+
+
+def save_versioned_model_artifact(
+    model: Any,
+    model_name: str,
+    feature_names: Sequence[str],
+    artifact_dir: Union[str, os.PathLike[str]] = "outputs/models",
+    metrics: Optional[Dict[str, Any]] = None,
+    calibrated_threshold: float = 0.5,
+    extra_metadata: Optional[Dict[str, Any]] = None,
+    version: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Convenience wrapper to save a versioned model artifact via ModelArtifactManager."""
+    return ModelArtifactManager(artifact_dir=artifact_dir).save_artifact(
+        model=model,
+        model_name=model_name,
+        feature_names=feature_names,
+        metrics=metrics,
+        calibrated_threshold=calibrated_threshold,
+        extra_metadata=extra_metadata,
+        version=version,
+    )
+
+
+def load_versioned_model_artifact(
+    model_name: str,
+    version: str = "latest",
+    artifact_dir: Union[str, os.PathLike[str]] = "outputs/models",
+    expected_features: Optional[Sequence[str]] = None,
+) -> Tuple[Any, Dict[str, Any]]:
+    """Convenience wrapper to load a versioned model artifact via ModelArtifactManager."""
+    return ModelArtifactManager(artifact_dir=artifact_dir).load_artifact(
+        model_name=model_name,
+        version=version,
+        expected_features=expected_features,
+    )
+
+
+def list_versioned_artifacts(
+    artifact_dir: Union[str, os.PathLike[str]] = "outputs/models",
+    model_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Convenience wrapper to inspect registered versioned artifacts."""
+    return ModelArtifactManager(artifact_dir=artifact_dir).list_artifacts(model_name=model_name)
