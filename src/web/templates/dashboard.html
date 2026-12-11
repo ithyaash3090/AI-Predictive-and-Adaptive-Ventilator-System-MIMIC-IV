@@ -56,8 +56,23 @@
       </button>
     </nav>
 
+    <!-- Comparative Model Selector -->
+    <div class="model-selector-group" role="group" aria-label="Comparative model selector">
+      <label for="model-selector-dropdown" class="model-selector-label">MODEL</label>
+      <select id="model-selector-dropdown" class="model-selector-dropdown" aria-label="Select comparative prediction model">
+        <option value="XGBoost" selected>XGBoost</option>
+        <option value="LightGBM">LightGBM</option>
+        <option value="Random Forest">Random Forest</option>
+        <option value="Logistic Regression">Logistic Regression</option>
+      </select>
+    </div>
+
     <!-- Station Telemetry Indicator -->
     <div class="system-status">
+      <button type="button" class="alert-sound-btn" id="btn-alert-sound-toggle" aria-pressed="false" aria-label="Toggle clinical alert sound (currently muted)" onclick="toggleAlertSound()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <span id="alert-sound-label">Audio: MUTED</span>
+      </button>
       <div class="pulse-indicator"></div>
       <div>
         <div style="font-weight: 600; color: #f8fafc;">STATION ACTIVE</div>
@@ -92,6 +107,15 @@
           <span class="badge badge-crimson" id="badge-deterioration-flag" role="status" aria-live="polite" style="display: none;">Deterioration Event Documented</span>
         </div>
       </section>
+
+      <!-- Dynamic High-Risk Visual Alarm Banner -->
+      <div id="clinical-alarm-banner" class="alarm-banner alarm-hidden" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="alarm-banner-content">
+          <span class="badge badge-critical" id="alarm-banner-severity">CRITICAL ALARM</span>
+          <span class="alarm-banner-text" id="alarm-banner-message">Monitoring physiological thresholds...</span>
+        </div>
+        <button type="button" class="alarm-dismiss-btn" id="btn-dismiss-alarm" aria-label="Dismiss visual alarm banner" onclick="dismissAlarmBanner()">Dismiss</button>
+      </div>
 
       <!-- Grid: Risk Gauge (Left), Realtime Vitals & Graphs (Center), Recommendation Card (Right) -->
       <div class="grid-top">
@@ -179,7 +203,13 @@
           <div class="telemetry-grid" role="region" aria-label="Patient Telemetry Metrics">
             <article class="telemetry-tile state-normal" id="card-spo2" role="region" aria-label="Oxygen Saturation (SpO2) telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Oxygen Sat (SpO2)</span>
+                <span class="tile-label">
+                  Oxygen Sat (SpO2)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain SpO2 and SpO2/FiO2 Ratio" aria-describedby="tooltip-sf-ratio">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-sf-ratio" role="tooltip">SpO2/FiO2 Ratio estimates oxygenation efficiency non-invasively. Safe bound: SpO2 92-96%, S/F &gt; 235.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-spo2">STABLE</span>
               </header>
               <div class="tile-value" id="val-spo2" aria-live="polite" aria-atomic="true">96 <span class="tile-unit">%</span></div>
@@ -212,7 +242,13 @@
 
             <article class="telemetry-tile state-normal" id="card-dp" role="region" aria-label="Driving Pressure telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Driving Pressure (&Delta;P)</span>
+                <span class="tile-label">
+                  Driving Pressure (&Delta;P)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain Driving Pressure" aria-describedby="tooltip-driving-pressure">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-driving-pressure" role="tooltip">Driving Pressure (Pplat - PEEP) measures cyclic lung strain. Safe bound: &lt; 14.0 cmH2O.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-dp">SAFE</span>
               </header>
               <div class="tile-value" id="val-dp" aria-live="polite" aria-atomic="true" style="color: var(--accent-emerald);">11.0 <span class="tile-unit">cmH2O</span></div>
@@ -223,7 +259,13 @@
 
             <article class="telemetry-tile state-normal" id="card-vt" role="region" aria-label="Tidal Volume telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Tidal Volume (Vt)</span>
+                <span class="tile-label">
+                  Tidal Volume (Vt)
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain PBW Tidal Volume" aria-describedby="tooltip-pbw-vt">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-pbw-vt" role="tooltip">Tidal Volume indexed to Predicted Body Weight (mL/kg PBW) prevents volutrauma. Safe bound: 4.0-8.0 mL/kg PBW.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-vt">TARGET</span>
               </header>
               <div class="tile-value" id="val-vt" aria-live="polite" aria-atomic="true">450 <span class="tile-unit">mL</span></div>
@@ -245,7 +287,13 @@
 
             <article class="telemetry-tile state-normal" id="card-rox" role="region" aria-label="ROX Index telemetry card">
               <header class="tile-header">
-                <span class="tile-label">ROX Index</span>
+                <span class="tile-label">
+                  ROX Index
+                  <span class="clinical-tooltip-wrapper">
+                    <button type="button" class="clinical-tooltip-trigger" aria-label="Explain ROX Index" aria-describedby="tooltip-rox-index">?</button>
+                    <span class="clinical-tooltip-content" id="tooltip-rox-index" role="tooltip">ROX Index = (SpO2 / FiO2) / Respiratory Rate; predicts respiratory failure risk. Safe bound: &gt; 4.88.</span>
+                  </span>
+                </span>
                 <span class="badge badge-normal badge-sm" id="badge-status-rox">LOW RISK</span>
               </header>
               <div class="tile-value" id="val-rox" aria-live="polite" aria-atomic="true">15.2 <span class="tile-unit"></span></div>
