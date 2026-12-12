@@ -1229,6 +1229,80 @@ body {
   color: #fff;
 }
 
+/* 7-Point Clinical Safety Verification Checklist Card */
+.safety-checklist-card {
+  margin-bottom: 1.5rem;
+}
+
+.safety-verification-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding: 0;
+}
+
+.safety-verification-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.75rem 0.95rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.safety-verification-item:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-card-hover);
+}
+
+.safety-check-input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--status-normal);
+  cursor: pointer;
+}
+
+.safety-check-input:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.safety-check-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  cursor: pointer;
+}
+
+.safety-check-title {
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.safety-check-detail {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+  .safety-verification-item {
+    grid-template-columns: auto 1fr;
+  }
+
+  .safety-verification-item .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 /* Rationale box */
 .rationale-box {
   background: rgba(255, 255, 255, 0.02);
