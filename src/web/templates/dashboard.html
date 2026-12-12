@@ -628,6 +628,76 @@
           </div>
         </div>
       </div>
+
+      <!-- 7-Point Clinical Safety Verification Checklist Card -->
+      <section class="glass-card safety-checklist-card" id="safety-checklist-card" role="region" aria-label="7-Point Clinical Safety Verification Checklist">
+        <div class="card-header">
+          <h2 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            7-Point Clinical Safety Verification Checklist
+          </h2>
+          <span class="badge badge-normal" id="safety-checklist-summary">7 Guardrails Active</span>
+        </div>
+
+        <ol class="safety-verification-list" role="list" aria-label="Seven-point ventilator safety verification items">
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-pbw-vt" class="safety-check-input" checked aria-label="Verify PBW Tidal Volume bounds 4.0 to 8.0 mL/kg PBW">
+            <label for="safety-chk-pbw-vt" class="safety-check-label">
+              <span class="safety-check-title">1. PBW Tidal Volume Bounds (4.0 - 8.0 mL/kg PBW)</span>
+              <span class="safety-check-detail">Lung-protective target 6.0 mL/kg PBW to prevent cyclic volutrauma.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">VT BOUND</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-pplat" class="safety-check-input" checked aria-label="Verify Plateau Pressure Pplat less than or equal to 30 cmH2O">
+            <label for="safety-chk-pplat" class="safety-check-label">
+              <span class="safety-check-title">2. Plateau Pressure Ceiling (Pplat &le; 30 cmH2O)</span>
+              <span class="safety-check-detail">Hard barotrauma ceiling enforced across all adaptive ventilator recommendations.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">BAROTRAUMA</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-deltap" class="safety-check-input" checked aria-label="Verify Driving Pressure DeltaP less than or equal to 14 cmH2O">
+            <label for="safety-chk-deltap" class="safety-check-label">
+              <span class="safety-check-title">3. Driving Pressure Limit (DeltaP &le; 14 cmH2O)</span>
+              <span class="safety-check-detail">Restricts cyclic parenchymal strain (Pplat minus PEEP) within safe limits.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">STRAIN LIMIT</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-peep-step" class="safety-check-input" checked aria-label="Verify PEEP range 5 to 20 cmH2O and step limit up to 2.0 cmH2O">
+            <label for="safety-chk-peep-step" class="safety-check-label">
+              <span class="safety-check-title">4. PEEP Step &amp; Range Limits (5 - 20 cmH2O, &Delta;PEEP &le; 2.0)</span>
+              <span class="safety-check-detail">Prevents abrupt hemodynamic preload shifts during PEEP titration.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">PEEP STEP</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-fio2-step" class="safety-check-input" checked aria-label="Verify FiO2 range 0.21 to 1.00 and step limit up to 0.10">
+            <label for="safety-chk-fio2-step" class="safety-check-label">
+              <span class="safety-check-title">5. FiO2 Step &amp; Hyperoxia Limits (&Delta;FiO2 &le; 0.10)</span>
+              <span class="safety-check-detail">Enforces gradual oxygen titration and de-escalation when SpO2 exceeds 96%.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">FIO2 STEP</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-abg" class="safety-check-input" checked aria-label="Verify pH greater than or equal to 7.25 and PaCO2 guardrails">
+            <label for="safety-chk-abg" class="safety-check-label">
+              <span class="safety-check-title">6. Acid-Base Guardrails (pH &ge; 7.25, PaCO2 &le; 55 mmHg)</span>
+              <span class="safety-check-detail">Safeguards against severe respiratory acidosis during permissive hypercapnia.</span>
+            </label>
+            <span class="badge badge-normal badge-sm">ABG GUARD</span>
+          </li>
+          <li class="safety-verification-item" role="listitem">
+            <input type="checkbox" id="safety-chk-clinician" class="safety-check-input" aria-label="Confirm clinician human-in-the-loop sign-off">
+            <label for="safety-chk-clinician" class="safety-check-label">
+              <span class="safety-check-title">7. Clinician Confirmation Sign-Off</span>
+              <span class="safety-check-detail">Affirmative bedside clinician review required before applying ventilator changes.</span>
+            </label>
+            <span class="badge badge-supervised badge-sm">SIGN-OFF</span>
+          </li>
+        </ol>
+      </section>
     </section>
 
     <!-- ========================================== -->
