@@ -1240,6 +1240,93 @@ body {
   border-radius: 0 6px 6px 0;
 }
 
+/* Interactive Clinician Supervision & Override Switch */
+.override-switch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.75rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.override-switch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.override-switch-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.override-segmented-track {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 0.25rem;
+}
+
+.override-segment-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-family: var(--font-main);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.42rem 0.55rem;
+  cursor: pointer;
+  transition: background-color var(--transition-fast),
+              color var(--transition-fast),
+              border-color var(--transition-fast),
+              box-shadow var(--transition-fast);
+}
+
+.override-segment-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+}
+
+.override-segment-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.override-segment-btn.is-active {
+  background: var(--badge-supervised-bg);
+  border-color: var(--badge-supervised-border);
+  color: var(--badge-supervised-text);
+}
+
+.override-segment-btn.is-manual {
+  color: var(--status-critical);
+}
+
+.override-segment-btn.is-manual.is-active,
+.override-segment-btn.is-manual:hover {
+  background: var(--badge-critical-bg);
+  border-color: var(--badge-critical-border);
+  color: var(--badge-critical-text);
+}
+
+@media (max-width: 576px) {
+  .override-segmented-track {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Clinician Action Buttons */
 .action-buttons-group {
   display: grid;
