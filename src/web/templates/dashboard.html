@@ -690,6 +690,39 @@
 
   </main>
 
+  <!-- Clinician Affirmative Confirmation Modal -->
+  <div id="clinician-confirm-modal" class="confirm-modal-backdrop modal-hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-desc" aria-hidden="true">
+    <div class="confirm-modal-dialog" role="document">
+      <header class="confirm-modal-header">
+        <h2 id="confirm-modal-title" class="confirm-modal-title">Confirm Ventilator Setting Migration</h2>
+        <button type="button" id="btn-confirm-modal-close" class="confirm-modal-close" aria-label="Close confirmation dialog" onclick="closeConfirmationModal()">&times;</button>
+      </header>
+      <p id="confirm-modal-desc" class="confirm-modal-desc">
+        Review current vs. proposed ventilator settings and safety guardrail status before applying changes.
+      </p>
+      <div class="confirm-modal-safety-row">
+        <span class="confirm-modal-safety-label">Safety Guardrail Status</span>
+        <span id="confirm-modal-safety-badge" class="badge badge-normal">ALL GUARDRAILS PASSED</span>
+      </div>
+      <table class="confirm-modal-table" aria-label="Current versus proposed ventilator settings">
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Current</th>
+            <th>Proposed</th>
+          </tr>
+        </thead>
+        <tbody id="confirm-modal-settings-body">
+          <!-- Populated dynamically by dashboard.js -->
+        </tbody>
+      </table>
+      <footer class="confirm-modal-actions">
+        <button type="button" id="btn-confirm-cancel" class="btn-secondary" onclick="closeConfirmationModal()">Cancel</button>
+        <button type="button" id="btn-confirm-apply" class="btn-primary" onclick="confirmPendingMigration()">Confirm &amp; Apply</button>
+      </footer>
+    </div>
+  </div>
+
   <!-- Interactive Toast Notification -->
   <div id="toast" class="toast-notification">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><polyline points="20 6 9 17 4 12"/></svg>
