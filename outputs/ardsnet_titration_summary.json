@@ -1,0 +1,200 @@
+{
+  "protocol": "ARDSNet Lower-PEEP / Higher-FiO2",
+  "safety_constraints": {
+    "max_plateau_pressure_cmh2o": 30.0,
+    "max_driving_pressure_cmh2o": 14.0,
+    "min_peep_cmh2o": 5.0,
+    "max_peep_cmh2o": 20.0,
+    "target_vt_ml_per_kg_pbw": 6.0
+  },
+  "n_steps": 17,
+  "steps": [
+    {
+      "step": 1,
+      "fio2": 0.3,
+      "peep_cmh2o": 5.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 25.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Standard (PEEP 5-8)"
+    },
+    {
+      "step": 2,
+      "fio2": 0.4,
+      "peep_cmh2o": 5.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 25.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Standard (PEEP 5-8)"
+    },
+    {
+      "step": 3,
+      "fio2": 0.4,
+      "peep_cmh2o": 8.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 22.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Standard (PEEP 5-8)"
+    },
+    {
+      "step": 4,
+      "fio2": 0.5,
+      "peep_cmh2o": 8.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 22.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Standard (PEEP 5-8)"
+    },
+    {
+      "step": 5,
+      "fio2": 0.5,
+      "peep_cmh2o": 10.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 20.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 6,
+      "fio2": 0.6,
+      "peep_cmh2o": 10.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 20.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 7,
+      "fio2": 0.7,
+      "peep_cmh2o": 10.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 20.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 8,
+      "fio2": 0.7,
+      "peep_cmh2o": 12.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 18.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 9,
+      "fio2": 0.7,
+      "peep_cmh2o": 14.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 16.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 10,
+      "fio2": 0.8,
+      "peep_cmh2o": 14.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 16.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 11,
+      "fio2": 0.9,
+      "peep_cmh2o": 14.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 16.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "Moderate (PEEP 10-14)"
+    },
+    {
+      "step": 12,
+      "fio2": 0.9,
+      "peep_cmh2o": 16.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 14.0,
+      "effective_dp_limit_cmh2o": 14.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    },
+    {
+      "step": 13,
+      "fio2": 0.9,
+      "peep_cmh2o": 18.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 12.0,
+      "effective_dp_limit_cmh2o": 12.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    },
+    {
+      "step": 14,
+      "fio2": 1.0,
+      "peep_cmh2o": 18.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 12.0,
+      "effective_dp_limit_cmh2o": 12.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    },
+    {
+      "step": 15,
+      "fio2": 1.0,
+      "peep_cmh2o": 20.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 10.0,
+      "effective_dp_limit_cmh2o": 10.0,
+      "within_controller_peep_cap": true,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    },
+    {
+      "step": 16,
+      "fio2": 1.0,
+      "peep_cmh2o": 22.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 8.0,
+      "effective_dp_limit_cmh2o": 8.0,
+      "within_controller_peep_cap": false,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    },
+    {
+      "step": 17,
+      "fio2": 1.0,
+      "peep_cmh2o": 24.0,
+      "max_plateau_pressure_cmh2o": 30.0,
+      "max_driving_pressure_cmh2o": 14.0,
+      "pplat_headroom_dp_cmh2o": 6.0,
+      "effective_dp_limit_cmh2o": 6.0,
+      "within_controller_peep_cap": false,
+      "risk_zone": "High Rescue (PEEP 16-24)"
+    }
+  ]
+}
