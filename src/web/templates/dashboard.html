@@ -415,6 +415,24 @@
           </div>
 
           <!-- Clinician Supervision Controls -->
+          <div class="override-switch-panel" id="clinician-override-switch" role="radiogroup" aria-label="Clinician supervision and override mode">
+            <div class="override-switch-header">
+              <span class="override-switch-label">Supervision Mode</span>
+              <span id="override-mode-indicator" class="badge badge-supervised badge-sm">SUPERVISED</span>
+            </div>
+            <div class="override-segmented-track">
+              <button type="button" class="override-segment-btn" id="mode-btn-autonomous" role="radio" aria-checked="false" data-mode="autonomous">
+                Autonomous
+              </button>
+              <button type="button" class="override-segment-btn is-active" id="mode-btn-supervised" role="radio" aria-checked="true" data-mode="supervised">
+                Supervised
+              </button>
+              <button type="button" class="override-segment-btn is-manual" id="mode-btn-manual" role="radio" aria-checked="false" data-mode="manual">
+                Manual
+              </button>
+            </div>
+          </div>
+
           <div class="action-buttons-group">
             <button class="btn-primary" id="btn-approve" onclick="applyRecommendation('APPROVE')">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
