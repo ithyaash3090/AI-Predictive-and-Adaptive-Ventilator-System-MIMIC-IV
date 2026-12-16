@@ -763,31 +763,158 @@ function updateCheckIcon(elId, passed) {
   }
 }
 
-async function applyRecommendation(actionType) {
+let pendingMigrationContext = null;
+let lastModalTriggerEl = null;
+
+function collectMigrationComparison() {
+  const readText = (id, fallback = "--") => {
+    const el = document.getElementById(id);
+    return el && el.innerText != null ? String(el.innerText).trim() : fallback;
+  };
+  return [
+    { parameter: "FiO2", current: readText("rec-curr-fio2", "0.35"), proposed: readText("rec-prop-fio2", "0.35") },
+    { parameter: "PEEP (cmH2O)", current: readText("rec-curr-peep", "5.0"), proposed: readText("rec-prop-peep", "5.0") },
+    { parameter: "Tidal Volume (mL)", current: readText("rec-curr-vt", "450"), proposed: readText("rec-prop-vt", "450") },
+    { parameter: "Resp Rate (bpm)", current: readText("rec-curr-rr", "18"), proposed: readText("rec-prop-rr", "18") },
+  ];
+}
+
+function evaluateModalSafetyStatus() {
+  const checkIds = ["chk-plateau", "chk-driving", "chk-vt", "chk-step"];
+  const hasFailure = checkIds.some(id => {
+    const el = document.getElementById(id);
+    return el && el.className && el.className.includes("check-fail");
+  });
+  return {
+    passed: !hasFailure,
+    label: hasFailure ? "GUARDRAIL WARNING" : "ALL GUARDRAILS PASSED",
+    badgeClass: hasFailure ? "badge badge-critical" : "badge badge-normal",
+  };
+}
+
+function handleConfirmModalKeydown(event) {
+  if (!event) return;
+  if (event.key === "Escape") {
+    closeConfirmationModal();
+  }
+}
+
+function openConfirmationModal(actionType) {
   const activeStayId = dashboardState.getState().currentStayId;
-  if (!activeStayId) return;
+  const rows = collectMigrationComparison();
+  const safetyStatus = evaluateModalSafetyStatus();
 
-  const propFio2 = parseFloat(document.getElementById("rec-prop-fio2").innerText);
-  const propPeep = parseFloat(document.getElementById("rec-prop-peep").innerText);
-  const propVt = parseFloat(document.getElementById("rec-prop-vt").innerText);
-  const propRr = parseInt(document.getElementById("rec-prop-rr").innerText);
+  const propFio2 = parseFloat(rows[0].proposed);
+  const propPeep = parseFloat(rows[1].proposed);
+  const propVt = parseFloat(rows[2].proposed);
+  const propRr = parseInt(rows[3].proposed, 10);
 
+  pendingMigrationContext = {
+    stayId: activeStayId,
+    actionType: actionType || "APPROVE",
+    appliedSettings: {
+      fio2: Number.isFinite(propFio2) ? propFio2 : 0.35,
+      peep: Number.isFinite(propPeep) ? propPeep : 5.0,
+      tidal_volume_ml: Number.isFinite(propVt) ? propVt : 450,
+      respiratory_rate: Number.isFinite(propRr) ? propRr : 18,
+    },
+    rows,
+    safetyStatus,
+  };
+
+  const modalEl = document.getElementById("clinician-confirm-modal");
+  const tbodyEl = document.getElementById("confirm-modal-settings-body");
+  const safetyBadgeEl = document.getElementById("confirm-modal-safety-badge");
+  const titleEl = document.getElementById("confirm-modal-title");
+
+  if (titleEl) {
+    titleEl.innerText = actionType === "OVERRIDE"
+      ? "Confirm Clinician Override Migration"
+      : "Confirm Ventilator Setting Migration";
+  }
+
+  if (safetyBadgeEl) {
+    safetyBadgeEl.className = safetyStatus.badgeClass;
+    safetyBadgeEl.innerText = safetyStatus.label;
+  }
+
+  if (tbodyEl) {
+    tbodyEl.innerHTML = "";
+    rows.forEach(item => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(item.parameter)}</td>
+        <td>${escapeHtml(item.current)}</td>
+        <td style="color: var(--accent-cyan); font-weight: 700;">${escapeHtml(item.proposed)}</td>
+      `;
+      tbodyEl.appendChild(tr);
+    });
+  }
+
+  lastModalTriggerEl = typeof document !== "undefined" ? document.activeElement : null;
+  if (modalEl) {
+    modalEl.classList.remove("modal-hidden");
+    modalEl.setAttribute("aria-hidden", "false");
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", handleConfirmModalKeydown);
+  }
+  const applyBtn = document.getElementById("btn-confirm-apply");
+  if (applyBtn && typeof applyBtn.focus === "function") {
+    applyBtn.focus();
+  }
+  return pendingMigrationContext;
+}
+
+function closeConfirmationModal() {
+  const modalEl = document.getElementById("clinician-confirm-modal");
+  if (modalEl) {
+    modalEl.classList.add("modal-hidden");
+    modalEl.setAttribute("aria-hidden", "true");
+  }
+  pendingMigrationContext = null;
+  if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+    document.removeEventListener("keydown", handleConfirmModalKeydown);
+  }
+  if (lastModalTriggerEl && typeof lastModalTriggerEl.focus === "function") {
+    lastModalTriggerEl.focus();
+  }
+  lastModalTriggerEl = null;
+}
+
+async function executeSettingMigration(migrationCtx) {
+  if (!migrationCtx || !migrationCtx.stayId) return null;
   try {
     const res = await fetch("/api/action/log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        stay_id: parseInt(activeStayId),
-        action_type: actionType,
-        applied_settings: { fio2: propFio2, peep: propPeep, tidal_volume_ml: propVt, respiratory_rate: propRr },
-        clinician_notes: `Clinician triggered ${actionType} at bed station.`
-      })
+        stay_id: parseInt(migrationCtx.stayId, 10),
+        action_type: migrationCtx.actionType,
+        applied_settings: migrationCtx.appliedSettings,
+        clinician_notes: `Clinician confirmed ${migrationCtx.actionType} at bed station.`,
+      }),
     });
     const result = await res.json();
-    showToast(result.message);
+    showToast(result.message || "Ventilator setting migration logged.");
+    return result;
   } catch (err) {
     console.error("Error logging action:", err);
+    return null;
   }
+}
+
+async function confirmPendingMigration() {
+  const ctx = pendingMigrationContext;
+  closeConfirmationModal();
+  if (!ctx) return null;
+  return executeSettingMigration(ctx);
+}
+
+async function applyRecommendation(actionType) {
+  const activeStayId = dashboardState.getState().currentStayId;
+  if (!activeStayId) return null;
+  return openConfirmationModal(actionType);
 }
 
 function toggleAutonomousMode() {
@@ -1725,5 +1852,13 @@ if (typeof module !== "undefined" && module.exports) {
     playAlertTone,
     evaluateVisualAlarmBanner,
     dismissAlarmBanner,
+    collectMigrationComparison,
+    evaluateModalSafetyStatus,
+    handleConfirmModalKeydown,
+    openConfirmationModal,
+    closeConfirmationModal,
+    confirmPendingMigration,
+    executeSettingMigration,
+    applyRecommendation,
   };
 }
