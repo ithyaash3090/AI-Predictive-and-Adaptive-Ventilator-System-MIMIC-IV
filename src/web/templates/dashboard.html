@@ -531,29 +531,62 @@
         </p>
       </div>
 
-      <!-- Simulator Controls Bar -->
-      <div class="sim-controls-bar">
-        <div class="slider-group">
-          <div class="slider-label-row">
-            <span>Deterioration Severity:</span>
-            <strong id="sim-severity-val" style="color: var(--accent-crimson);">Acute ARDS (High)</strong>
+      <!-- Simulation Control Sandbox Card -->
+      <section id="sim-sandbox-control-card" class="glass-card sim-sandbox-card" role="region" aria-label="Lung Simulator Sandbox Control Card">
+        <div class="sim-sandbox-header">
+          <div class="sim-sandbox-heading">
+            <h3 class="sim-sandbox-title">Simulation Control Sandbox</h3>
+            <p class="sim-sandbox-subtitle">Select physiological lung profile, tune acute injury severity, and control trajectory playback.</p>
           </div>
-          <input type="range" class="slider-input" min="0.3" max="1.0" step="0.1" value="0.8" id="slider-severity" onchange="updateSimSeverity(this.value)">
+          <span id="sim-sandbox-status" class="badge badge-supervised sim-sandbox-status" role="status" aria-live="polite" aria-label="Current simulation playback state">Ready</span>
         </div>
 
-        <div class="slider-group">
-          <div class="slider-label-row">
-            <span>Simulation Duration:</span>
-            <strong id="sim-hours-val" style="color: var(--accent-cyan);">24 Hours</strong>
+        <div class="sim-controls-bar" role="group" aria-label="Simulation parameter and playback controls">
+          <div class="slider-group sim-profile-group">
+            <label for="sim-profile-select" class="slider-label-row">
+              <span>Patient Profile:</span>
+              <strong id="sim-profile-label" class="sim-profile-value">ARDS</strong>
+            </label>
+            <select id="sim-profile-select" class="custom-select sim-profile-select" aria-label="Select patient physiological lung profile" onchange="const opt = this.options[this.selectedIndex]; const lbl = document.getElementById('sim-profile-label'); if (lbl && opt) { lbl.innerText = opt.dataset.short || opt.text; }">
+              <option value="normal" data-short="Normal">Normal (Healthy Baseline)</option>
+              <option value="ards" data-short="ARDS" selected>ARDS (Stiff Lung / Elevated Shunt)</option>
+              <option value="copd" data-short="COPD">COPD (High Resistance / Hypercapnic)</option>
+              <option value="severe_hypoxemia" data-short="Severe Hypoxemia">Severe Hypoxemia (Refractory Shunt)</option>
+            </select>
           </div>
-          <input type="range" class="slider-input" min="12" max="48" step="6" value="24" id="slider-duration" onchange="document.getElementById('sim-hours-val').innerText = this.value + ' Hours'">
-        </div>
 
-        <button class="btn-primary" onclick="runLiveSimulation()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          Execute Simulation Run
-        </button>
-      </div>
+          <div class="slider-group">
+            <label for="slider-severity" class="slider-label-row">
+              <span>Deterioration Severity:</span>
+              <strong id="sim-severity-val" style="color: var(--accent-crimson);">Acute ARDS (High)</strong>
+            </label>
+            <input type="range" class="slider-input" min="0.3" max="1.0" step="0.1" value="0.8" id="slider-severity" aria-label="Deterioration severity level" onchange="updateSimSeverity(this.value)">
+          </div>
+
+          <div class="slider-group">
+            <label for="slider-duration" class="slider-label-row">
+              <span>Simulation Duration:</span>
+              <strong id="sim-hours-val" style="color: var(--accent-cyan);">24 Hours</strong>
+            </label>
+            <input type="range" class="slider-input" min="12" max="48" step="6" value="24" id="slider-duration" aria-label="Simulation duration in hours" onchange="document.getElementById('sim-hours-val').innerText = this.value + ' Hours'">
+          </div>
+
+          <div id="sim-playback-controls" class="sim-playback-controls" role="group" aria-label="Simulation playback actions">
+            <button type="button" id="btn-sim-play" class="btn-primary sim-control-btn sim-btn-play" aria-label="Play simulation trajectory" aria-pressed="false" onclick="runLiveSimulation()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Play
+            </button>
+            <button type="button" id="btn-sim-pause" class="btn-secondary sim-control-btn sim-btn-pause" aria-label="Pause simulation playback" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+              Pause
+            </button>
+            <button type="button" id="btn-sim-reset" class="btn-secondary sim-control-btn sim-btn-reset" aria-label="Reset simulation parameters and charts" onclick="if (typeof resetSimulationSandbox === 'function') { resetSimulationSandbox(); } else { const s = document.getElementById('slider-severity'); const d = document.getElementById('slider-duration'); const p = document.getElementById('sim-profile-select'); if (s) { s.value = '0.8'; updateSimSeverity(0.8); } if (d) { d.value = '24'; document.getElementById('sim-hours-val').innerText = '24 Hours'; } if (p) { p.value = 'ards'; document.getElementById('sim-profile-label').innerText = 'ARDS'; } }">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+              Reset
+            </button>
+          </div>
+        </div>
+      </section>
 
       <!-- Simulation Trajectory Chart -->
       <div class="charts-grid" style="margin-bottom: 1.5rem;">
