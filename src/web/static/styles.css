@@ -2217,3 +2217,150 @@ body {
   font-family: var(--font-mono);
   color: var(--text-primary);
 }
+
+/* ============================================================================
+   Simulation Outcome Summary Comparison Pills (Matte Clinical Styling)
+   ============================================================================ */
+.sim-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.sim-outcome-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 1.15rem 1.25rem;
+  box-shadow: none;
+}
+
+.sim-outcome-card.sim-arm-fixed {
+  border-left-color: var(--status-critical);
+}
+
+.sim-outcome-card.sim-arm-adaptive {
+  border-left-color: var(--status-normal);
+}
+
+.sim-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.sim-summary-pill {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: none;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.sim-summary-pill:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-hover);
+}
+
+.sim-summary-pill:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.sim-summary-pill-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+}
+
+.sim-summary-pill-value {
+  font-family: var(--font-mono);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sim-pill-hypoxemic {
+  background: var(--badge-critical-bg);
+  border-color: var(--badge-critical-border);
+  color: var(--badge-critical-text);
+}
+
+.sim-pill-hypoxemic .sim-summary-pill-value {
+  color: var(--badge-critical-text);
+}
+
+.sim-pill-driving-pressure {
+  background: var(--badge-warning-bg);
+  border-color: var(--badge-warning-border);
+  color: var(--badge-warning-text);
+}
+
+.sim-pill-driving-pressure .sim-summary-pill-value {
+  color: var(--badge-warning-text);
+}
+
+.sim-pill-mean-spo2 {
+  background: var(--bg-card-hover);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.sim-pill-mean-spo2 .sim-summary-pill-value {
+  color: var(--accent-cyan);
+}
+
+.sim-pill-safety-compliance {
+  background: var(--badge-normal-bg);
+  border-color: var(--badge-normal-border);
+  color: var(--badge-normal-text);
+}
+
+.sim-pill-safety-compliance .sim-summary-pill-value {
+  color: var(--badge-normal-text);
+}
+
+.sim-summary-pill.is-protected,
+.sim-summary-pill.is-improved {
+  background: var(--badge-normal-bg);
+  border-color: var(--badge-normal-border);
+  color: var(--badge-normal-text);
+}
+
+.sim-summary-pill.is-protected .sim-summary-pill-value,
+.sim-summary-pill.is-improved .sim-summary-pill-value {
+  color: var(--badge-normal-text);
+}
+
+.sim-summary-pill.is-elevated {
+  background: var(--badge-critical-bg);
+  border-color: var(--badge-critical-border);
+  color: var(--badge-critical-text);
+}
+
+@media (max-width: 768px) {
+  .sim-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sim-pills-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-summary-pill {
+    transition: none;
+  }
+}
