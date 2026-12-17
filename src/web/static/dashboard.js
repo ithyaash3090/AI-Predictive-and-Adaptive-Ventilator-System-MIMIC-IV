@@ -22,6 +22,7 @@ const INITIAL_DASHBOARD_STATE = {
     featureImportanceChart: null,
     simSpo2Chart: null,
     simDpChart: null,
+    simDualAxisChart: null,
   },
 };
 
@@ -1222,7 +1223,8 @@ async function loadSimulation() {
 }
 
 async function runLiveSimulation() {
-  const duration = parseInt(document.getElementById("slider-duration").value);
+  const durationEl = document.getElementById("slider-duration");
+  const duration = durationEl ? parseInt(durationEl.value, 10) : 24;
 
   try {
     const res = await fetch("/api/simulation/run", {
@@ -1240,107 +1242,424 @@ async function runLiveSimulation() {
   }
 }
 
-function renderSimulationCharts(data) {
-  const steps = data.fixed_history.map(r => `Hr ${r.hour}`);
-  const fixedSpo2 = data.fixed_history.map(r => r.vitals.spo2);
-  const adaptSpo2 = data.adaptive_history.map(r => r.vitals.spo2);
+function _buildSimulationDualAxisOptions(yTitle, yMin, yMax, yColor, y1Title, y1Min, y1Max, y1Color) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: {
+        labels: {
+          color: "#94a3b8",
+          font: { size: 11 },
+          usePointStyle: true,
+          pointStyle: "line",
+          boxWidth: 22,
+          padding: 14,
+        },
+      },
+      tooltip: { mode: "index", intersect: false },
+    },
+    scales: {
+      x: {
+        ticks: { color: "#8494ab", maxTicksLimit: 12, maxRotation: 0 },
+        grid: { display: false },
+        border: { color: "rgba(255,255,255,0.08)" },
+      },
+      y: {
+        position: "left",
+        min: yMin,
+        max: yMax,
+        ticks: { color: yColor },
+        grid: { color: "rgba(255,255,255,0.05)" },
+        border: { display: false },
+        title: { display: true, text: yTitle, color: yColor },
+      },
+      y1: {
+        position: "right",
+        min: y1Min,
+        max: y1Max,
+        ticks: { color: y1Color },
+        grid: { drawOnChartArea: false },
+        border: { display: false },
+        title: { display: true, text: y1Title, color: y1Color },
+      },
+    },
+  };
+}
 
-  const fixedDp = data.fixed_history.map(r => r.vitals.driving_pressure);
-  const adaptDp = data.adaptive_history.map(r => r.vitals.driving_pressure);
+function _extractSimulationLabels(data) {
+  const fixedRows = data && Array.isArray(data.fixed_history) ? data.fixed_history : [];
+  const adaptiveRows = data && Array.isArray(data.adaptive_history) ? data.adaptive_history : [];
+  const source = fixedRows.length >= adaptiveRows.length ? fixedRows : adaptiveRows;
+  return source.map((r, idx) => `Hr ${r && r.hour != null ? r.hour : idx}`);
+}
 
-  // SpO2 Chart
-  const ctxSpo2 = document.getElementById("sim-spo2-chart").getContext("2d");
-  const existingSimSpo2Chart = dashboardState.getState().charts.simSpo2Chart;
-  if (existingSimSpo2Chart) existingSimSpo2Chart.destroy();
+/**
+ * Builds the combined 4-parameter Chart.js dual-axis configuration comparing
+ * Fixed vs AI Adaptive simulation trajectories across SpO2/FiO2 (left axis y)
+ * and PEEP/Driving Pressure (right axis y1).
+ */
+function buildSimulationDualAxisConfig(data) {
+  const fixedRows = data && Array.isArray(data.fixed_history) ? data.fixed_history : [];
+  const adaptiveRows = data && Array.isArray(data.adaptive_history) ? data.adaptive_history : [];
+  const labels = _extractSimulationLabels(data);
 
-  const nextSimSpo2Chart = new Chart(ctxSpo2, {
+  return {
     type: "line",
     data: {
-      labels: steps,
+      labels: labels,
       datasets: [
         {
-          label: "Fixed Settings Arm (Unadjusted)",
-          data: fixedSpo2,
-          borderColor: "#ef4444",
-          borderWidth: 2.5,
-          tension: 0.3
-        },
-        {
-          label: "AI-Adaptive Arm (ARDSNet Bounded)",
-          data: adaptSpo2,
+          label: "AI-Adaptive SpO2 (%)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
           borderColor: "#10b981",
           borderWidth: 2.5,
-          tension: 0.3
-        }
-      ]
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings SpO2 (%)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
+          borderColor: "#ef4444",
+          borderWidth: 2,
+          borderDash: [5, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive FiO2 (%)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
+          borderColor: "#38bdf8",
+          borderWidth: 1.75,
+          borderDash: [3, 3],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings FiO2 (%)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
+          borderColor: "#fb923c",
+          borderWidth: 1.5,
+          borderDash: [3, 3],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive Driving Pressure (cmH2O)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
+          borderColor: "#34d399",
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings Driving Pressure (cmH2O)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
+          borderColor: "#f87171",
+          borderWidth: 2,
+          borderDash: [5, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive PEEP (cmH2O)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
+          borderColor: "#a78bfa",
+          borderWidth: 1.75,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.15,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings PEEP (cmH2O)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
+          borderColor: "#94a3b8",
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.15,
+          spanGaps: true,
+        },
+      ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      scales: {
-        y: { min: 80, max: 100, title: { display: true, text: "SpO2 (%)", color: "#94a3b8" } }
-      }
-    }
-  });
+      ..._buildSimulationDualAxisOptions(
+        "Oxygenation & FiO2 (%)",
+        20,
+        100,
+        "#38bdf8",
+        "PEEP & Driving Pressure (cmH2O)",
+        0,
+        30,
+        "#f87171"
+      ),
+    },
+  };
+}
 
-  // Driving Pressure Chart
-  const ctxDp = document.getElementById("sim-dp-chart").getContext("2d");
-  const existingSimDpChart = dashboardState.getState().charts.simDpChart;
-  if (existingSimDpChart) existingSimDpChart.destroy();
+/**
+ * Builds dual-axis Chart.js configuration for SpO2 (%) vs FiO2 (%) across
+ * Fixed Standard vs AI-Adaptive ventilator arms.
+ */
+function buildSimulationOxygenationChartConfig(data) {
+  const fixedRows = data && Array.isArray(data.fixed_history) ? data.fixed_history : [];
+  const adaptiveRows = data && Array.isArray(data.adaptive_history) ? data.adaptive_history : [];
+  const labels = _extractSimulationLabels(data);
 
-  const nextSimDpChart = new Chart(ctxDp, {
+  return {
     type: "line",
     data: {
-      labels: steps,
+      labels: labels,
+      datasets: [
+        {
+          label: "Fixed Settings Arm (SpO2 %)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
+          borderColor: "#ef4444",
+          borderWidth: 2.25,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive Arm (SpO2 %)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
+          borderColor: "#10b981",
+          borderWidth: 2.5,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings Arm (FiO2 %)",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
+          borderColor: "#fb923c",
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive Arm (FiO2 %)",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
+          borderColor: "#38bdf8",
+          borderWidth: 1.75,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.2,
+          spanGaps: true,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      ..._buildSimulationDualAxisOptions(
+        "SpO2 (%)",
+        75,
+        100,
+        "#10b981",
+        "FiO2 (%)",
+        20,
+        100,
+        "#38bdf8"
+      ),
+    },
+  };
+}
+
+/**
+ * Builds dual-axis Chart.js configuration for Driving Pressure vs PEEP across
+ * Fixed Standard vs AI-Adaptive ventilator arms.
+ */
+function buildSimulationPressureChartConfig(data) {
+  const fixedRows = data && Array.isArray(data.fixed_history) ? data.fixed_history : [];
+  const adaptiveRows = data && Array.isArray(data.adaptive_history) ? data.adaptive_history : [];
+  const labels = _extractSimulationLabels(data);
+
+  return {
+    type: "line",
+    data: {
+      labels: labels,
       datasets: [
         {
           label: "Fixed Settings Driving Pressure",
-          data: fixedDp,
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
           borderColor: "#ef4444",
-          borderWidth: 2.5,
-          tension: 0.3
+          borderWidth: 2.25,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
         },
         {
           label: "AI-Adaptive Driving Pressure",
-          data: adaptDp,
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
           borderColor: "#10b981",
           borderWidth: 2.5,
-          tension: 0.3
-        }
-      ]
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "Fixed Settings PEEP",
+          data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
+          borderColor: "#94a3b8",
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.15,
+          spanGaps: true,
+        },
+        {
+          label: "AI-Adaptive PEEP",
+          data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
+          borderColor: "#a78bfa",
+          borderWidth: 1.75,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: "y1",
+          tension: 0.15,
+          spanGaps: true,
+        },
+      ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      scales: {
-        y: { min: 8, max: 24, title: { display: true, text: "Driving Pressure ΔP (cmH2O)", color: "#94a3b8" } }
-      }
+      ..._buildSimulationDualAxisOptions(
+        "Driving Pressure (cmH2O)",
+        0,
+        26,
+        "#f87171",
+        "PEEP (cmH2O)",
+        0,
+        26,
+        "#a78bfa"
+      ),
+    },
+  };
+}
+
+/**
+ * Destroys any active Chart.js simulation chart instances registered in
+ * TelemetryStore before re-rendering updated trajectories.
+ */
+function cleanupSimulationCharts() {
+  const charts = (dashboardState.getState().charts) || {};
+  ["simSpo2Chart", "simDpChart", "simDualAxisChart"].forEach(key => {
+    if (charts[key] && typeof charts[key].destroy === "function") {
+      charts[key].destroy();
     }
   });
+  return dashboardState.setState({
+    charts: {
+      simSpo2Chart: null,
+      simDpChart: null,
+      simDualAxisChart: null,
+    },
+  });
+}
+
+function renderSimulationCharts(data) {
+  cleanupSimulationCharts();
+
+  const spo2Canvas = document.getElementById("sim-spo2-chart");
+  const dpCanvas = document.getElementById("sim-dp-chart");
+  const dualCanvas = document.getElementById("sim-dual-axis-chart");
+
+  const nextSimSpo2Chart = spo2Canvas
+    ? new Chart(spo2Canvas.getContext("2d"), buildSimulationOxygenationChartConfig(data))
+    : null;
+
+  const nextSimDpChart = dpCanvas
+    ? new Chart(dpCanvas.getContext("2d"), buildSimulationPressureChartConfig(data))
+    : null;
+
+  const nextSimDualAxisChart = dualCanvas
+    ? new Chart(dualCanvas.getContext("2d"), buildSimulationDualAxisConfig(data))
+    : null;
 
   dashboardState.setState({
     charts: {
       simSpo2Chart: nextSimSpo2Chart,
       simDpChart: nextSimDpChart,
+      simDualAxisChart: nextSimDualAxisChart,
     },
   });
+
+  return {
+    simSpo2Chart: nextSimSpo2Chart,
+    simDpChart: nextSimDpChart,
+    simDualAxisChart: nextSimDualAxisChart,
+  };
 }
 
 function renderSimulationSummary(summary) {
+  if (!summary || !summary.fixed_strategy || !summary.adaptive_strategy) {
+    return;
+  }
   const f = summary.fixed_strategy;
   const a = summary.adaptive_strategy;
 
-  document.getElementById("sim-fixed-min-spo2").innerText = `${f.min_spo2}%`;
-  document.getElementById("sim-fixed-max-dp").innerText = `${f.max_driving_pressure} cmH2O`;
-  document.getElementById("sim-fixed-strain-hrs").innerText = `${f.hours_in_high_driving_pressure} Hours`;
+  const fixedMinSpo2El = document.getElementById("sim-fixed-min-spo2");
+  const fixedMaxDpEl = document.getElementById("sim-fixed-max-dp");
+  const fixedStrainEl = document.getElementById("sim-fixed-strain-hrs");
+  const adaptMinSpo2El = document.getElementById("sim-adapt-min-spo2");
+  const adaptMaxDpEl = document.getElementById("sim-adapt-max-dp");
+  const adaptHypoxEl = document.getElementById("sim-adapt-hypox-hrs");
 
-  document.getElementById("sim-adapt-min-spo2").innerText = `${a.min_spo2}%`;
-  document.getElementById("sim-adapt-max-dp").innerText = `${a.max_driving_pressure} cmH2O`;
-  document.getElementById("sim-adapt-hypox-hrs").innerText = `${a.hours_in_hypoxemia} Hours`;
+  if (fixedMinSpo2El) fixedMinSpo2El.innerText = `${f.min_spo2}%`;
+  if (fixedMaxDpEl) fixedMaxDpEl.innerText = `${f.max_driving_pressure} cmH2O`;
+  if (fixedStrainEl) fixedStrainEl.innerText = `${f.hours_in_high_driving_pressure} Hours`;
+
+  if (adaptMinSpo2El) adaptMinSpo2El.innerText = `${a.min_spo2}%`;
+  if (adaptMaxDpEl) adaptMaxDpEl.innerText = `${a.max_driving_pressure} cmH2O`;
+  if (adaptHypoxEl) adaptHypoxEl.innerText = `${a.hours_in_hypoxemia} Hours`;
 }
 
 function updateSimSeverity(val) {
   const label = document.getElementById("sim-severity-val");
+  if (!label) return;
   if (val < 0.5) label.innerText = "Mild Lung Injury";
   else if (val < 0.8) label.innerText = "Moderate ARDS";
   else label.innerText = "Acute Severe ARDS";
@@ -1860,5 +2179,12 @@ if (typeof module !== "undefined" && module.exports) {
     confirmPendingMigration,
     executeSettingMigration,
     applyRecommendation,
+    buildSimulationDualAxisConfig,
+    buildSimulationOxygenationChartConfig,
+    buildSimulationPressureChartConfig,
+    cleanupSimulationCharts,
+    renderSimulationCharts,
+    renderSimulationSummary,
+    runLiveSimulation,
   };
 }
