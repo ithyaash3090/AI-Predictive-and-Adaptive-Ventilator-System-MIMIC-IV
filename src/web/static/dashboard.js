@@ -16,6 +16,8 @@ const INITIAL_DASHBOARD_STATE = {
   alarmBannerDismissed: false,
   isLoadingPatient: false,
   lastUpdatedAt: null,
+  apiError: null,
+  lastApiEndpoint: null,
   charts: {
     timeseriesChart: null,
     rocChart: null,
@@ -238,16 +240,112 @@ function evaluateThresholdToast(telemetry, nowMs = Date.now()) {
 }
 
 // -------------------------------------------------------------
+// Centralized FastAPI REST Client Helpers
+// -------------------------------------------------------------
+const DEFAULT_API_TIMEOUT_MS = 10000;
+
+const REST_ENDPOINTS = Object.freeze({
+  patients: "/api/patients",
+  patientTelemetry: (stayId) => `/api/patient/${encodeURIComponent(String(stayId))}`,
+  recommendations: "/api/adaptive/recommend",
+  benchmark: "/api/benchmark",
+  actionLog: "/api/action/log",
+  simulationRun: "/api/simulation/run",
+  diagnosisPatients: "/api/diagnosis-patients",
+  patientDiagnosis: (subjectId) => `/api/patient-diagnosis/${encodeURIComponent(String(subjectId))}`,
+});
+
+async function fetchJsonWithTimeout(url, options = {}) {
+  const { timeoutMs = DEFAULT_API_TIMEOUT_MS, ...fetchOptions } = options || {};
+  const hasAbort = typeof AbortController !== "undefined";
+  const controller = hasAbort ? new AbortController() : null;
+  let timerId = null;
+
+  if (controller && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timerId = setTimeout(() => controller.abort(), timeoutMs);
+  }
+
+  try {
+    const res = await fetch(url, {
+      ...fetchOptions,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!res || !res.ok) {
+      const statusCode = res && res.status != null ? res.status : "NETWORK";
+      throw new Error(`Request failed (${statusCode}) for ${url}`);
+    }
+    const payload = await res.json();
+    dashboardState.setState({
+      apiError: null,
+      lastApiEndpoint: url,
+      lastUpdatedAt: new Date().toISOString(),
+    });
+    return payload;
+  } catch (err) {
+    const message = err && err.name === "AbortError"
+      ? `Request timed out after ${timeoutMs}ms for ${url}`
+      : (err && err.message ? err.message : `Request error for ${url}`);
+    dashboardState.setState({
+      apiError: message,
+      lastApiEndpoint: url,
+    });
+    throw new Error(message);
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
+}
+
+async function fetchPatientsList() {
+  return fetchJsonWithTimeout(REST_ENDPOINTS.patients);
+}
+
+async function fetchPatientTelemetry(stayId) {
+  if (!stayId) {
+    throw new Error("stayId is required to fetch patient telemetry.");
+  }
+  return fetchJsonWithTimeout(REST_ENDPOINTS.patientTelemetry(stayId));
+}
+
+async function fetchAdaptiveRecommendation(payload) {
+  return fetchJsonWithTimeout(REST_ENDPOINTS.recommendations, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+}
+
+async function fetchBenchmarkMetrics() {
+  return fetchJsonWithTimeout(REST_ENDPOINTS.benchmark);
+}
+
+async function postClinicianActionLog(payload) {
+  return fetchJsonWithTimeout(REST_ENDPOINTS.actionLog, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+}
+
+async function postSimulationRun(payload) {
+  return fetchJsonWithTimeout(REST_ENDPOINTS.simulationRun, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+}
+
+// -------------------------------------------------------------
 // MODULE 1: Patient Data Loading & Telemetry Rendering
 // -------------------------------------------------------------
 async function loadPatients() {
   try {
-    const res = await fetch("/api/patients");
-    const data = await res.json();
+    const data = await fetchPatientsList();
     const select = document.getElementById("patient-select");
     select.innerHTML = "";
 
-    data.patients.forEach(p => {
+    (data.patients || []).forEach(p => {
       const opt = document.createElement("option");
       opt.value = p.stay_id;
       const statusIcon = p.experienced_deterioration ? "[HIGH RISK]" : "[STABLE]";
@@ -255,7 +353,7 @@ async function loadPatients() {
       select.appendChild(opt);
     });
 
-    if (data.patients.length > 0) {
+    if (data.patients && data.patients.length > 0) {
       select.value = data.patients[0].stay_id;
       onPatientChange(data.patients[0].stay_id);
     }
@@ -276,8 +374,7 @@ async function onPatientChange(stayId) {
   });
 
   try {
-    const res = await fetch(`/api/patient/${requestedStayId}`);
-    const data = await res.json();
+    const data = await fetchPatientTelemetry(requestedStayId);
 
     // Guard against stale asynchronous responses when user switches stays rapidly
     if (String(dashboardState.getState().currentStayId) !== requestedStayId) {
@@ -700,12 +797,7 @@ function renderChart(timeseries) {
 // -------------------------------------------------------------
 async function fetchRecommendation(payload) {
   try {
-    const res = await fetch("/api/adaptive/recommend", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
+    const data = await fetchAdaptiveRecommendation(payload);
     const rec = data.recommendation;
 
     // Update settings comparison table
@@ -886,17 +978,12 @@ function closeConfirmationModal() {
 async function executeSettingMigration(migrationCtx) {
   if (!migrationCtx || !migrationCtx.stayId) return null;
   try {
-    const res = await fetch("/api/action/log", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        stay_id: parseInt(migrationCtx.stayId, 10),
-        action_type: migrationCtx.actionType,
-        applied_settings: migrationCtx.appliedSettings,
-        clinician_notes: `Clinician confirmed ${migrationCtx.actionType} at bed station.`,
-      }),
+    const result = await postClinicianActionLog({
+      stay_id: parseInt(migrationCtx.stayId, 10),
+      action_type: migrationCtx.actionType,
+      applied_settings: migrationCtx.appliedSettings,
+      clinician_notes: `Clinician confirmed ${migrationCtx.actionType} at bed station.`,
     });
-    const result = await res.json();
     showToast(result.message || "Ventilator setting migration logged.");
     return result;
   } catch (err) {
@@ -1099,12 +1186,7 @@ function renderBenchmarkTable(data) {
 
 async function loadBenchmarks() {
   try {
-    const res = await fetch("/api/benchmark");
-    if (!res || !res.ok) {
-      renderBenchmarkFallback("Unable to load benchmark metrics from /api/benchmark.");
-      return null;
-    }
-    const data = await res.json();
+    const data = await fetchBenchmarkMetrics();
     const models = getAvailableBenchmarkModels(data);
     if (models.length === 0) {
       renderBenchmarkFallback("No benchmark model metrics available.");
@@ -1117,7 +1199,7 @@ async function loadBenchmarks() {
     return data;
   } catch (err) {
     console.error("Error loading benchmark:", err);
-    renderBenchmarkFallback("Error loading benchmark metrics.");
+    renderBenchmarkFallback("Unable to load benchmark metrics from /api/benchmark.");
     return null;
   }
 }
@@ -1227,12 +1309,7 @@ async function runLiveSimulation() {
   const duration = durationEl ? parseInt(durationEl.value, 10) : 24;
 
   try {
-    const res = await fetch("/api/simulation/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ total_steps: duration })
-    });
-    const data = await res.json();
+    const data = await postSimulationRun({ total_steps: duration });
 
     renderSimulationCharts(data);
     renderSimulationSummary(data.summary);
@@ -2186,5 +2263,13 @@ if (typeof module !== "undefined" && module.exports) {
     renderSimulationCharts,
     renderSimulationSummary,
     runLiveSimulation,
+    REST_ENDPOINTS,
+    fetchJsonWithTimeout,
+    fetchPatientsList,
+    fetchPatientTelemetry,
+    fetchAdaptiveRecommendation,
+    fetchBenchmarkMetrics,
+    postClinicianActionLog,
+    postSimulationRun,
   };
 }
