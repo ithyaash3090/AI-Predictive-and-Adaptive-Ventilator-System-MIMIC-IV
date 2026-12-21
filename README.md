@@ -164,3 +164,20 @@ will generate the evaluation metrics (AUROC, AUPRC, Sensitivity, Specificity, Br
 | **Thiyaa** | **Clinical Interface & User Experience** | Clinical station web UI design, telemetry monitoring interfaces, styling systems, and end-to-end integration testing. |
 | **Mithun** | **Data Engineering & Cohort Extraction** | MIMIC-IV clinical cohort extraction, data preprocessing scripts, dataset verification, and data integrity checks. |
 | **Ithyaash** | **Predictive Modeling & Control Systems** | Machine learning pipelines, ARDSNet adaptive controller algorithms, physiological simulation coupling, and API service. |
+
+---
+
+## Documentation & Guides
+
+- [Clinician & Operator User Manual](docs/user_manual.md)
+- [Fresh Clone Setup & Verification Guide](docs/setup_guide.md)
+- [Master Academic Defense Slide Deck](docs/presentation_slides.md)
+- [Academic Research Paper](research_paper.md)
+
+---
+
+## Data Governance, PhysioNet Notice & License
+
+- **PhysioNet Credentialing Notice**: Raw demo tables in `mimic-iv-demo-dataset/` correspond to the publicly available MIMIC-IV Clinical Database Demo (v2.2). Accessing or deploying against the full MIMIC-IV v2.2 clinical database requires completing CITI training and signing the **PhysioNet Credentialed Health Data Use Agreement**.
+- **Clinical Disclaimer**: This software is an academic research prototype and physiological simulation system; it is not an FDA-cleared medical device and must not be used for unsupervised clinical care.
+- **License**: Released for academic research and educational use under open-source compliance (MIT-compatible software components, subject to PhysioNet data terms).
