@@ -7,11 +7,13 @@ adaptive ventilator recommendations, model benchmarks, and real-time lung simula
 import os
 import sys
 import json
+import time
 import joblib
 import pandas as pd
 import numpy as np
 from pathlib import Path
-from fastapi import FastAPI, Request, HTTPException, Query
+from fastapi import FastAPI, Request, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -32,6 +34,64 @@ from src.adaptive.controller import (
 from src.adaptive.simulator import RespiratorySimulator, PatientLungState
 
 app = FastAPI(title="AI-Powered Adaptive and Predictive Ventilation Support System", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def timing_and_error_middleware(request: Request, call_next):
+    """Attach X-Process-Time-Ms header and return structured JSON on unhandled 500s."""
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        return JSONResponse(
+            status_code=500,
+            content={
+                "status": "ERROR",
+                "detail": "Internal server error.",
+                "path": request.url.path,
+            },
+            headers={"X-Process-Time-Ms": f"{elapsed_ms:.2f}"},
+        )
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
+    return response
+
+
+class ConnectionManager:
+    """Manages active WebSocket clients for real-time ICU telemetry streaming."""
+
+    def __init__(self) -> None:
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast_json(self, payload: Dict[str, Any]) -> None:
+        stale: List[WebSocket] = []
+        for connection in list(self.active_connections):
+            try:
+                await connection.send_json(payload)
+            except Exception:
+                stale.append(connection)
+        for conn in stale:
+            self.disconnect(conn)
+
+
+telemetry_manager = ConnectionManager()
 
 # Setup template & static directories
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -143,6 +203,54 @@ async def list_patients():
     # Sort patients: patients with higher risk / deterioration first
     summary.sort(key=lambda x: (x['experienced_deterioration'], x['max_risk']), reverse=True)
     return {"patients": summary, "total_count": len(summary)}
+
+def _build_stay_telemetry_payload(stay_id: Optional[int] = None) -> Dict[str, Any]:
+    """Build structured demographics, latest observation, and timeseries for a stay."""
+    df = get_cohort_data()
+    if df is None or len(df) == 0:
+        raise HTTPException(status_code=404, detail="Cohort telemetry dataset unavailable.")
+
+    if stay_id is None:
+        if "predicted_risk_xgb" in df.columns:
+            stay_id = int(df.sort_values("predicted_risk_xgb", ascending=False)["stay_id"].iloc[0])
+        else:
+            stay_id = int(df["stay_id"].iloc[0])
+
+    patient_df = df[df["stay_id"] == stay_id].sort_values("hour_from_intime")
+    if len(patient_df) == 0:
+        raise HTTPException(status_code=404, detail="Patient stay not found.")
+
+    records = patient_df.replace({np.nan: None}).to_dict(orient="records")
+    first = records[0]
+    latest = records[-1]
+    demographics = {
+        "stay_id": int(stay_id),
+        "subject_id": int(first["subject_id"]),
+        "age": int(first["age"]),
+        "gender": str(first["gender"]),
+        "pbw_kg": float(first["pbw_kg"]),
+        "has_ards": bool(first.get("has_ards", False)),
+        "has_respiratory_failure": bool(first.get("has_respiratory_failure", False)),
+        "has_pneumonia": bool(first.get("has_pneumonia", False)),
+        "has_copd": bool(first.get("has_copd", False)),
+        "has_sepsis": bool(first.get("has_sepsis", False)),
+        "total_monitoring_hours": len(records),
+    }
+    return {
+        "stay_id": int(stay_id),
+        "demographics": demographics,
+        "latest_telemetry": latest,
+        "timeseries": records,
+    }
+
+
+@app.get("/api/patient/telemetry")
+async def get_patient_telemetry(
+    stay_id: Optional[int] = Query(default=None, description="Optional ICU stay_id"),
+):
+    """Returns structured patient telemetry snapshot and longitudinal series."""
+    return _build_stay_telemetry_payload(stay_id=stay_id)
+
 
 @app.get("/api/patient/{stay_id}")
 async def get_patient_details(stay_id: int):
@@ -265,6 +373,89 @@ async def get_recommendation(req: RecommendationRequest):
             "requires_clinician_approval": rec.requires_clinician_approval
         }
     }
+
+@app.get("/api/recommendations")
+async def get_recommendations_for_stay(
+    stay_id: Optional[int] = Query(default=None, description="Optional ICU stay_id"),
+):
+    """Computes bounded adaptive ventilator recommendations for an ICU stay's latest state."""
+    payload = _build_stay_telemetry_payload(stay_id=stay_id)
+    demo = payload["demographics"]
+    latest = payload["latest_telemetry"]
+
+    fio2 = float(latest.get("fio2") or 0.40)
+    peep = float(latest.get("peep") or 6.0)
+    pbw_kg = float(demo.get("pbw_kg") or 70.0)
+    vt_ml = float(latest.get("tidal_volume_ml") or (6.0 * pbw_kg))
+    rr = int(round(float(latest.get("respiratory_rate") or 18.0)))
+    spo2 = float(latest.get("spo2") or 95.0)
+    dp = float(latest.get("driving_pressure") or 12.0)
+    pplat = float(latest.get("plateau_pressure") or (peep + dp))
+    risk = float(latest.get("predicted_risk_xgb") or 0.20)
+    is_ards_copd = bool(demo.get("has_ards") or demo.get("has_copd"))
+
+    req = RecommendationRequest(
+        fio2=fio2,
+        peep=peep,
+        tidal_volume_ml=vt_ml,
+        respiratory_rate=rr,
+        spo2=spo2,
+        driving_pressure=dp,
+        plateau_pressure=pplat,
+        ph=float(latest.get("ph") or 7.40),
+        paco2=float(latest.get("paco2") or 40.0),
+        pbw_kg=pbw_kg,
+        predicted_risk=risk,
+        is_ards_or_copd=is_ards_copd,
+    )
+    res = await get_recommendation(req)
+    res["stay_id"] = payload["stay_id"]
+    return res
+
+
+@app.post("/api/recommendations")
+async def create_recommendation(req: RecommendationRequest):
+    """Standardized REST alias for computing bounded adaptive recommendations."""
+    return await get_recommendation(req)
+
+
+@app.websocket("/ws/telemetry")
+async def websocket_telemetry_endpoint(
+    websocket: WebSocket,
+    stay_id: Optional[int] = Query(default=None),
+):
+    """Real-time WebSocket telemetry stream for ICU bedside monitoring."""
+    await telemetry_manager.connect(websocket)
+    try:
+        try:
+            snapshot = _build_stay_telemetry_payload(stay_id=stay_id)
+            await websocket.send_json({
+                "type": "telemetry_snapshot",
+                "stay_id": snapshot["stay_id"],
+                "latest_telemetry": snapshot["latest_telemetry"],
+                "demographics": snapshot["demographics"],
+            })
+        except HTTPException as exc:
+            await websocket.send_json({"type": "error", "detail": exc.detail})
+
+        while True:
+            msg = await websocket.receive_json()
+            action = msg.get("action") if isinstance(msg, dict) else None
+            if action == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif action == "snapshot":
+                req_stay = msg.get("stay_id", stay_id)
+                snapshot = _build_stay_telemetry_payload(stay_id=req_stay)
+                await websocket.send_json({
+                    "type": "telemetry_snapshot",
+                    "stay_id": snapshot["stay_id"],
+                    "latest_telemetry": snapshot["latest_telemetry"],
+                })
+    except WebSocketDisconnect:
+        telemetry_manager.disconnect(websocket)
+    except Exception:
+        telemetry_manager.disconnect(websocket)
+
 
 @app.get("/api/benchmark")
 async def get_benchmark():
