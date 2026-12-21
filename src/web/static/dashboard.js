@@ -16,6 +16,9 @@ const INITIAL_DASHBOARD_STATE = {
   alarmBannerDismissed: false,
   isLoadingPatient: false,
   lastUpdatedAt: null,
+  wsStatus: "disconnected",
+  wsReconnectAttempts: 0,
+  wsLastFrameAt: null,
   apiError: null,
   lastApiEndpoint: null,
   charts: {
@@ -115,6 +118,7 @@ if (typeof document !== "undefined") {
     loadDiagnosisSubjects();
     loadBenchmarks();
     loadSimulation();
+    connectTelemetryWebSocket();
   });
 }
 
@@ -2217,6 +2221,189 @@ function updateLeadTimeBadge(risk, ts = null, currentIdx = 0) {
   };
 }
 
+// -------------------------------------------------------------
+// WebSocket Real-Time Telemetry Streaming Client
+// -------------------------------------------------------------
+const WS_TELEMETRY_PATH = "/ws/telemetry";
+const WS_BASE_BACKOFF_MS = 1000;
+const WS_MAX_BACKOFF_MS = 30000;
+
+let activeTelemetrySocket = null;
+let wsReconnectTimer = null;
+let wsManuallyClosed = false;
+
+function buildTelemetryWebSocketUrl(loc = (typeof window !== "undefined" ? window.location : null)) {
+  const wsProtocol = loc && loc.protocol === "https:" ? "wss:" : "ws:";
+  const host = loc && loc.host ? loc.host : "localhost:8000";
+  return `${wsProtocol}//${host}${WS_TELEMETRY_PATH}`;
+}
+
+function computeWsReconnectDelayMs(attempt, baseMs = WS_BASE_BACKOFF_MS, maxMs = WS_MAX_BACKOFF_MS) {
+  const safeAttempt = Number.isFinite(Number(attempt)) ? Math.max(0, Math.floor(Number(attempt))) : 0;
+  return Math.min(maxMs, baseMs * Math.pow(2, safeAttempt));
+}
+
+function applyTelemetryStreamFrame(frame) {
+  if (!frame || typeof frame !== "object") {
+    return { applied: false };
+  }
+  const state = dashboardState.getState();
+  if (
+    frame.stay_id != null &&
+    state.currentStayId != null &&
+    String(frame.stay_id) !== String(state.currentStayId)
+  ) {
+    return { applied: false };
+  }
+
+  const v = frame.vitals && typeof frame.vitals === "object" ? frame.vitals : frame;
+  const setTileHtml = (id, htmlVal, colorVal = null) => {
+    const el = typeof document !== "undefined" ? document.getElementById(id) : null;
+    if (el) {
+      el.innerHTML = htmlVal;
+      if (colorVal) {
+        el.style.color = colorVal;
+      }
+    }
+  };
+
+  const spo2Num = Number(v.spo2);
+  const fio2Num = Number(v.fio2);
+  const peepNum = Number(v.peep);
+  const dpNum = Number(v.driving_pressure);
+  const vtNum = Number(v.tidal_volume);
+  const rrNum = Number(v.respiratory_rate);
+  const roxNum = Number(v.rox_index);
+  const mapNum = Number(v.mean_arterial_pressure);
+
+  if (Number.isFinite(spo2Num)) setTileHtml("val-spo2", `${spo2Num.toFixed(1)} <span class="tile-unit">%</span>`);
+  if (Number.isFinite(fio2Num)) setTileHtml("val-fio2", `${fio2Num.toFixed(2)} <span class="tile-unit"></span>`);
+  if (Number.isFinite(peepNum)) setTileHtml("val-peep", `${peepNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`);
+  if (Number.isFinite(dpNum)) {
+    const dpColor = dpNum > 14.0 ? "var(--accent-crimson)" : "var(--accent-emerald)";
+    setTileHtml("val-dp", `${dpNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`, dpColor);
+  }
+  if (Number.isFinite(vtNum)) {
+    setTileHtml("val-vt", `${Math.round(vtNum)} <span class="tile-unit">mL</span>`);
+    const vtKgEl = typeof document !== "undefined" ? document.getElementById("val-vt-kg") : null;
+    const pbwKg = state.currentPatientData && state.currentPatientData.demographics
+      ? state.currentPatientData.demographics.pbw_kg
+      : 70.0;
+    if (vtKgEl && Number.isFinite(pbwKg) && pbwKg > 0) {
+      vtKgEl.innerText = `${(vtNum / pbwKg).toFixed(1)} mL/kg PBW`;
+    }
+  }
+  if (Number.isFinite(rrNum)) setTileHtml("val-rr", `${Math.round(rrNum)} <span class="tile-unit">bpm</span>`);
+  if (Number.isFinite(roxNum)) setTileHtml("val-rox", `${roxNum.toFixed(1)} <span class="tile-unit"></span>`);
+  if (Number.isFinite(mapNum)) setTileHtml("val-map", `${Math.round(mapNum)} <span class="tile-unit">mmHg</span>`);
+
+  const riskRaw = frame.predicted_risk_xgb != null ? frame.predicted_risk_xgb : frame.risk;
+  const risk = clampRiskProbability(riskRaw != null ? riskRaw : 0.20);
+  updateRiskGauge(risk);
+
+  const computedPlateau = v.plateau_pressure != null
+    ? Number(v.plateau_pressure)
+    : (Number.isFinite(peepNum) && Number.isFinite(dpNum) ? peepNum + dpNum : null);
+
+  const vitalsSnapshot = {
+    spo2: Number.isFinite(spo2Num) ? spo2Num : 96,
+    driving_pressure: Number.isFinite(dpNum) ? dpNum : 11,
+    rox_index: Number.isFinite(roxNum) ? roxNum : 14,
+    plateau_pressure: Number.isFinite(computedPlateau) ? computedPlateau : 16,
+  };
+  evaluateThresholdToast(vitalsSnapshot);
+  evaluateVisualAlarmBanner(vitalsSnapshot, risk);
+
+  const nowIso = new Date().toISOString();
+  dashboardState.setState({
+    wsLastFrameAt: nowIso,
+    lastUpdatedAt: nowIso,
+  });
+
+  return { applied: true, risk };
+}
+
+function connectTelemetryWebSocket(urlOverride = null) {
+  if (typeof WebSocket === "undefined") {
+    dashboardState.setState({ wsStatus: "disconnected" });
+    return null;
+  }
+
+  if (wsReconnectTimer !== null) {
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+  }
+  if (activeTelemetrySocket && typeof activeTelemetrySocket.close === "function") {
+    wsManuallyClosed = true;
+    activeTelemetrySocket.close();
+    activeTelemetrySocket = null;
+  }
+
+  wsManuallyClosed = false;
+  const wsUrl = urlOverride || buildTelemetryWebSocketUrl();
+  dashboardState.setState({ wsStatus: "connecting" });
+
+  const socket = new WebSocket(wsUrl);
+  activeTelemetrySocket = socket;
+
+  socket.onopen = () => {
+    dashboardState.setState({
+      wsStatus: "connected",
+      wsReconnectAttempts: 0,
+    });
+  };
+
+  socket.onmessage = (event) => {
+    try {
+      const frame = event && typeof event.data === "string"
+        ? JSON.parse(event.data)
+        : (event ? event.data : null);
+      applyTelemetryStreamFrame(frame);
+    } catch (err) {
+      console.error("Invalid WebSocket telemetry frame:", err);
+    }
+  };
+
+  socket.onerror = () => {
+    dashboardState.setState({ wsStatus: "disconnected" });
+  };
+
+  socket.onclose = () => {
+    activeTelemetrySocket = null;
+    if (wsManuallyClosed) {
+      dashboardState.setState({ wsStatus: "disconnected" });
+      return;
+    }
+    const nextAttempt = (dashboardState.getState().wsReconnectAttempts || 0) + 1;
+    const delayMs = computeWsReconnectDelayMs(nextAttempt - 1);
+    dashboardState.setState({
+      wsStatus: "reconnecting",
+      wsReconnectAttempts: nextAttempt,
+    });
+    wsReconnectTimer = setTimeout(() => {
+      connectTelemetryWebSocket(wsUrl);
+    }, delayMs);
+  };
+
+  return socket;
+}
+
+function disconnectTelemetryWebSocket() {
+  wsManuallyClosed = true;
+  if (wsReconnectTimer !== null) {
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+  }
+  if (activeTelemetrySocket && typeof activeTelemetrySocket.close === "function") {
+    activeTelemetrySocket.close();
+  }
+  activeTelemetrySocket = null;
+  dashboardState.setState({
+    wsStatus: "disconnected",
+    wsReconnectAttempts: 0,
+  });
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     INITIAL_DASHBOARD_STATE,
@@ -2263,6 +2450,12 @@ if (typeof module !== "undefined" && module.exports) {
     renderSimulationCharts,
     renderSimulationSummary,
     runLiveSimulation,
+    WS_TELEMETRY_PATH,
+    buildTelemetryWebSocketUrl,
+    computeWsReconnectDelayMs,
+    applyTelemetryStreamFrame,
+    connectTelemetryWebSocket,
+    disconnectTelemetryWebSocket,
     REST_ENDPOINTS,
     fetchJsonWithTimeout,
     fetchPatientsList,
