@@ -59,7 +59,7 @@
     <!-- Comparative Model Selector -->
     <div class="model-selector-group" role="group" aria-label="Comparative model selector">
       <label for="model-selector-dropdown" class="model-selector-label">MODEL</label>
-      <select id="model-selector-dropdown" class="model-selector-dropdown" aria-label="Select comparative prediction model">
+      <select id="model-selector-dropdown" class="model-selector-dropdown" aria-label="Select comparative prediction model" onchange="onModelSelectorChange(this.value)">
         <option value="XGBoost" selected>XGBoost</option>
         <option value="LightGBM">LightGBM</option>
         <option value="Random Forest">Random Forest</option>
@@ -220,7 +220,7 @@
               </header>
               <div class="tile-value" id="val-spo2" aria-live="polite" aria-atomic="true">96 <span class="tile-unit">%</span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Target: 92-96%</span>
+                <span class="tile-target" id="target-spo2">Target: 92-96%</span>
               </footer>
             </article>
 
@@ -231,7 +231,7 @@
               </header>
               <div class="tile-value" id="val-fio2" aria-live="polite" aria-atomic="true">0.35 <span class="tile-unit"></span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Safe: &le; 0.60</span>
+                <span class="tile-target" id="target-fio2">Safe: &le; 0.60</span>
               </footer>
             </article>
 
@@ -242,7 +242,7 @@
               </header>
               <div class="tile-value" id="val-peep" aria-live="polite" aria-atomic="true">5.0 <span class="tile-unit">cmH2O</span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Bounds: 5-20</span>
+                <span class="tile-target" id="target-peep">Bounds: 5-20</span>
               </footer>
             </article>
 
@@ -259,7 +259,7 @@
               </header>
               <div class="tile-value" id="val-dp" aria-live="polite" aria-atomic="true" style="color: var(--accent-emerald);">11.0 <span class="tile-unit">cmH2O</span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Limit: &lt; 14.0</span>
+                <span class="tile-target" id="target-dp">Limit: &lt; 14.0</span>
               </footer>
             </article>
 
@@ -330,6 +330,13 @@
               <div style="font-size: 0.78rem; color: var(--text-muted);" id="monitoring-duration-tag">
                 Showing 0 to 48 Hours
               </div>
+            </div>
+            <div class="timeline-scrubber-bar" style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bg-primary); border: 1px solid var(--border-subtle); border-radius: 6px;">
+              <button type="button" class="btn-secondary" style="padding: 0.28rem 0.6rem; font-size: 0.76rem;" onclick="stepPatientHour(-1)" aria-label="Previous ICU hour">Prev Hr</button>
+              <button type="button" class="btn-primary" id="btn-patient-play" style="padding: 0.28rem 0.75rem; font-size: 0.76rem;" onclick="togglePatientPlayback()" aria-label="Play or pause hour-by-hour patient trajectory">Play Timeline</button>
+              <button type="button" class="btn-secondary" style="padding: 0.28rem 0.6rem; font-size: 0.76rem;" onclick="stepPatientHour(1)" aria-label="Next ICU hour">Next Hr</button>
+              <input type="range" id="patient-hour-scrubber" class="slider-input" min="0" max="0" value="0" style="flex: 1; min-width: 120px;" oninput="onPatientHourScrubberInput(this.value)" aria-label="Inspect specific ICU hour telemetry">
+              <span id="patient-hour-label" style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--accent-cyan); font-weight: 600;">Hr 0</span>
             </div>
             <div class="canvas-wrapper" role="region" aria-label="Longitudinal telemetry graph container">
               <canvas id="patient-timeseries-chart" role="img" aria-label="Longitudinal SpO2, FiO2, PEEP, and Driving Pressure time-series chart">Loading longitudinal patient telemetry chart...</canvas>
@@ -421,13 +428,13 @@
               <span id="override-mode-indicator" class="badge badge-supervised badge-sm">SUPERVISED</span>
             </div>
             <div class="override-segmented-track">
-              <button type="button" class="override-segment-btn" id="mode-btn-autonomous" role="radio" aria-checked="false" data-mode="autonomous">
+              <button type="button" class="override-segment-btn" id="mode-btn-autonomous" role="radio" aria-checked="false" data-mode="autonomous" onclick="setSupervisionMode('AUTONOMOUS')">
                 Autonomous
               </button>
-              <button type="button" class="override-segment-btn is-active" id="mode-btn-supervised" role="radio" aria-checked="true" data-mode="supervised">
+              <button type="button" class="override-segment-btn is-active" id="mode-btn-supervised" role="radio" aria-checked="true" data-mode="supervised" onclick="setSupervisionMode('SUPERVISED')">
                 Supervised
               </button>
-              <button type="button" class="override-segment-btn is-manual" id="mode-btn-manual" role="radio" aria-checked="false" data-mode="manual">
+              <button type="button" class="override-segment-btn is-manual" id="mode-btn-manual" role="radio" aria-checked="false" data-mode="manual" onclick="setSupervisionMode('MANUAL')">
                 Manual
               </button>
             </div>
@@ -576,14 +583,32 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               Play
             </button>
-            <button type="button" id="btn-sim-pause" class="btn-secondary sim-control-btn sim-btn-pause" aria-label="Pause simulation playback" aria-pressed="false">
+            <button type="button" id="btn-sim-pause" class="btn-secondary sim-control-btn sim-btn-pause" aria-label="Pause simulation playback" aria-pressed="false" onclick="pauseSimulationSandbox()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
               Pause
             </button>
-            <button type="button" id="btn-sim-reset" class="btn-secondary sim-control-btn sim-btn-reset" aria-label="Reset simulation parameters and charts" onclick="if (typeof resetSimulationSandbox === 'function') { resetSimulationSandbox(); } else { const s = document.getElementById('slider-severity'); const d = document.getElementById('slider-duration'); const p = document.getElementById('sim-profile-select'); if (s) { s.value = '0.8'; updateSimSeverity(0.8); } if (d) { d.value = '24'; document.getElementById('sim-hours-val').innerText = '24 Hours'; } if (p) { p.value = 'ards'; document.getElementById('sim-profile-label').innerText = 'ARDS'; } }">
+            <button type="button" id="btn-sim-reset" class="btn-secondary sim-control-btn sim-btn-reset" aria-label="Reset simulation parameters and charts" onclick="resetSimulationSandbox()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
               Reset
             </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Step-by-Step Closed-Loop Readout -->
+      <section class="glass-card" id="sim-live-readout-panel" style="margin-bottom: 1.5rem;" role="region" aria-label="Live Step-by-Step Simulation Telemetry">
+        <div class="card-header">
+          <h2 class="card-title">Live Closed-Loop Settings &amp; Vitals (<span id="sim-live-hour" style="color: var(--accent-cyan); font-family: var(--font-mono);">Hour 0 / 24</span>)</h2>
+          <span class="badge badge-normal" id="sim-live-action-badge">Observing Baseline</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem;">
+          <div style="padding: 0.75rem 1rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-critical); border-radius: 6px; background: var(--bg-primary);">
+            <div style="font-size: 0.78rem; font-weight: 700; color: #f87171; margin-bottom: 0.35rem;">FIXED STANDARD VENTILATOR (NO AUTO-ADJUST)</div>
+            <div id="sim-live-fixed-row" style="font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-primary);">FiO2 0.35 | PEEP 5.0 | Vt 480 | SpO2 --% | DP -- cmH2O</div>
+          </div>
+          <div style="padding: 0.75rem 1rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-normal); border-radius: 6px; background: var(--bg-primary);">
+            <div style="font-size: 0.78rem; font-weight: 700; color: #34d399; margin-bottom: 0.35rem;">AI ADAPTIVE CLOSED-LOOP CONTROLLER (AUTO-ADJUSTING)</div>
+            <div id="sim-live-adaptive-row" style="font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-primary);">FiO2 0.35 | PEEP 5.0 | Vt 480 | SpO2 --% | DP -- cmH2O</div>
           </div>
         </div>
       </section>

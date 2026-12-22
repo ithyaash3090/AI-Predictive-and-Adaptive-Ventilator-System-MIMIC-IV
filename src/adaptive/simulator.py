@@ -240,12 +240,21 @@ class RespiratorySimulator:
         self,
         scenario: str = "acute_lung_injury",
         total_steps: int = 24,
+        compliance_drop_severity: float = 0.8,
+        shunt_spike_severity: float = 0.8,
     ) -> Dict[str, Any]:
         """
         Run an hourly simulation comparing:
         1. Fixed Standard Ventilator Management
         2. AI-Powered Adaptive & Predictive Ventilation Support System
         """
+        comp_sev = float(np.clip(compliance_drop_severity, 0.1, 1.2))
+        shunt_sev = float(np.clip(shunt_spike_severity, 0.1, 1.2))
+        base_comp = 58.0 if scenario == "normal" else 50.0
+        base_shunt = 0.08 if scenario == "normal" else 0.12
+        max_comp_drop = (14.0 if scenario == "normal" else 28.0) * (comp_sev / 0.8)
+        max_shunt_spike = (0.14 if scenario == "normal" else 0.32) * (shunt_sev / 0.8)
+
         base_settings = VentilatorSettings(
             fio2=0.35,
             peep=5.0,
@@ -255,16 +264,16 @@ class RespiratorySimulator:
         )
 
         patient_fixed = PatientLungState(
-            compliance_ml_cmh2o=50.0,
-            airway_resistance=8.0,
-            shunt_fraction_base=0.12,
+            compliance_ml_cmh2o=base_comp,
+            airway_resistance=14.0 if "copd" in scenario else 8.0,
+            shunt_fraction_base=base_shunt,
             dead_space_ml=150.0,
             pbw_kg=70.0,
         )
         patient_adaptive = PatientLungState(
-            compliance_ml_cmh2o=50.0,
-            airway_resistance=8.0,
-            shunt_fraction_base=0.12,
+            compliance_ml_cmh2o=base_comp,
+            airway_resistance=14.0 if "copd" in scenario else 8.0,
+            shunt_fraction_base=base_shunt,
             dead_space_ml=150.0,
             pbw_kg=70.0,
         )
@@ -285,21 +294,31 @@ class RespiratorySimulator:
             respiratory_rate=base_settings.respiratory_rate,
         )
 
+        peak_comp = max(16.0, base_comp - max_comp_drop)
+        peak_shunt = min(0.55, base_shunt + max_shunt_spike)
+
         for step in range(total_steps):
-            if 5 <= step <= 15:
-                severity = (step - 4) / 8.0 if step <= 10 else (15 - step) / 5.0
+            start_step = max(2, int(round(total_steps * 0.2)))
+            peak_step = max(start_step + 2, int(round(total_steps * 0.45)))
+            rec_start = max(peak_step + 2, int(round(total_steps * 0.65)))
+            if start_step <= step <= rec_start:
+                severity = (
+                    (step - start_step + 1) / max(1, peak_step - start_step + 1)
+                    if step <= peak_step
+                    else (rec_start - step) / max(1, rec_start - peak_step)
+                )
                 severity = min(1.0, max(0.0, severity))
-                comp = 50.0 - 28.0 * severity
-                shunt = 0.12 + 0.32 * severity
-                pred_risk = 0.15 + 0.75 * severity
-            elif step > 15:
-                recovery = (step - 15) / 9.0
-                comp = 22.0 + 22.0 * recovery
-                shunt = 0.44 - 0.26 * recovery
-                pred_risk = 0.90 - 0.70 * recovery
+                comp = base_comp - max_comp_drop * severity
+                shunt = base_shunt + max_shunt_spike * severity
+                pred_risk = 0.15 + 0.75 * min(1.0, severity * (comp_sev / 0.8))
+            elif step > rec_start:
+                recovery = (step - rec_start) / max(1, total_steps - rec_start)
+                comp = peak_comp + (base_comp - 6.0 - peak_comp) * recovery
+                shunt = peak_shunt - (peak_shunt - (base_shunt + 0.05)) * recovery
+                pred_risk = 0.85 - 0.65 * recovery
             else:
-                comp = 50.0
-                shunt = 0.12
+                comp = base_comp
+                shunt = base_shunt
                 pred_risk = 0.14
 
             patient_fixed.compliance_ml_cmh2o = comp

@@ -1689,3 +1689,305 @@ def list_versioned_artifacts(
 ) -> Dict[str, Any]:
     """Convenience wrapper to inspect registered versioned artifacts."""
     return ModelArtifactManager(artifact_dir=artifact_dir).list_artifacts(model_name=model_name)
+
+
+# =====================================================================
+# Exact Time-to-Deterioration Regression (GPU/CUDA Supported)
+# =====================================================================
+
+def detect_xgboost_device() -> str:
+    """Detect whether CUDA GPU acceleration is available for XGBoost."""
+    try:
+        import xgboost as xgb
+        probe = xgb.XGBRegressor(n_estimators=2, max_depth=2, tree_method="hist", device="cuda")
+        probe.fit(np.array([[0.0, 1.0], [1.0, 0.0]], dtype=float), np.array([1.0, 2.0], dtype=float))
+        return "cuda"
+    except Exception:
+        return "cpu"
+
+
+def compute_hours_to_deterioration_targets(
+    df: pd.DataFrame,
+    stay_col: str = "stay_id",
+    time_col: str = "hour_from_intime",
+    onset_col: str = "instant_deterioration",
+    lead_col: str = "target_deterioration_lead",
+    horizon_hours: float = 12.0,
+) -> np.ndarray:
+    """
+    Compute continuous hours remaining until the next deterioration event per ICU stay,
+    capped at horizon_hours when no event occurs within the lookahead window.
+    """
+    targets = np.full(len(df), float(horizon_hours), dtype=float)
+    if stay_col not in df.columns or time_col not in df.columns:
+        return targets
+
+    has_onset = onset_col in df.columns
+    has_lead = lead_col in df.columns
+    if not has_onset and not has_lead:
+        return targets
+
+    for _, grp in df.groupby(stay_col, sort=False):
+        ordered = grp.sort_values(time_col)
+        hours = ordered[time_col].to_numpy(dtype=float)
+        onset_flags = (
+            ordered[onset_col].to_numpy(dtype=int)
+            if has_onset
+            else ordered[lead_col].to_numpy(dtype=int)
+        )
+        event_hours = hours[onset_flags == 1]
+        if len(event_hours) == 0 and has_lead:
+            lead_flags = ordered[lead_col].to_numpy(dtype=int)
+            event_hours = hours[lead_flags == 1] + 2.0
+
+        for pos, idx in enumerate(ordered.index):
+            curr_hr = hours[pos]
+            future = event_hours[event_hours >= curr_hr]
+            if len(future) > 0:
+                delta = float(future[0] - curr_hr)
+                targets[df.index.get_loc(idx)] = float(np.clip(delta, 0.0, horizon_hours))
+
+    return targets
+
+
+def train_time_to_deterioration_regressor(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str],
+    horizon_hours: float = 12.0,
+    n_splits: int = 5,
+    random_state: int = 42,
+    use_gpu: bool = True,
+) -> Dict[str, Any]:
+    """
+    Train a patient-isolated GroupKFold XGBRegressor predicting exact continuous
+    hours until respiratory deterioration onset (using CUDA GPU when available).
+    """
+    import xgboost as xgb
+    from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+
+    cols = list(feature_cols)
+    validate_feature_matrix(df, cols, raise_on_error=True)
+
+    y_hours = compute_hours_to_deterioration_targets(df, horizon_hours=horizon_hours)
+    X = df[cols].to_numpy(dtype=float)
+
+    device = detect_xgboost_device() if use_gpu else "cpu"
+    splitter = PatientGroupKFoldSplitter(n_splits=n_splits, random_state=random_state)
+    splits = splitter.split(df, group_col="subject_id", n_splits=n_splits)
+
+    oof_hours = np.zeros(len(df), dtype=float)
+    for train_idx, val_idx in splits:
+        reg = xgb.XGBRegressor(
+            n_estimators=200,
+            max_depth=4,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            tree_method="hist",
+            device=device,
+            random_state=random_state,
+        )
+        reg.fit(X[train_idx], y_hours[train_idx])
+        preds = np.clip(reg.predict(X[val_idx]), 0.0, horizon_hours)
+        oof_hours[val_idx] = preds
+
+    full_reg = xgb.XGBRegressor(
+        n_estimators=200,
+        max_depth=4,
+        learning_rate=0.05,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        tree_method="hist",
+        device=device,
+        random_state=random_state,
+    )
+    full_reg.fit(X, y_hours)
+
+    return {
+        "device": device,
+        "mae_hours": float(mean_absolute_error(y_hours, oof_hours)),
+        "rmse_hours": float(root_mean_squared_error(y_hours, oof_hours)),
+        "oof_predicted_hours": oof_hours,
+        "target_hours": y_hours,
+        "regressor": full_reg,
+    }
+
+
+# =====================================================================
+# Disease-Phenotype Target Envelopes & ML Ventilator Titration Predictor
+# =====================================================================
+
+TARGET_SETTING_COLUMNS: Tuple[str, ...] = ("fio2", "peep", "tidal_volume", "respiratory_rate")
+
+
+def infer_disease_phenotype_envelope(patient_flags: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Compute disease-adapted physiological target envelopes rather than applying a
+    single fixed threshold across all ICU etiologies.
+    """
+    flags = patient_flags or {}
+    has_ards = bool(flags.get("has_ards", False))
+    has_copd = bool(flags.get("has_copd", False))
+    has_pneumonia = bool(flags.get("has_pneumonia", False))
+    has_resp_fail = bool(flags.get("has_respiratory_failure", False))
+
+    if has_ards:
+        return {
+            "phenotype": "ARDS Protective Envelope",
+            "spo2_min": 88.0,
+            "spo2_max": 92.0,
+            "fio2_warn": 0.60,
+            "peep_min": 8.0,
+            "peep_max": 20.0,
+            "vt_kg_min": 4.0,
+            "vt_kg_max": 6.5,
+            "driving_pressure_limit": 14.0,
+            "plateau_limit": 30.0,
+            "rr_min": 14,
+            "rr_max": 26,
+            "rox_safe": 4.88,
+        }
+    if has_copd:
+        return {
+            "phenotype": "COPD Permissive Envelope",
+            "spo2_min": 88.0,
+            "spo2_max": 92.0,
+            "fio2_warn": 0.50,
+            "peep_min": 5.0,
+            "peep_max": 12.0,
+            "vt_kg_min": 5.0,
+            "vt_kg_max": 7.5,
+            "driving_pressure_limit": 14.0,
+            "plateau_limit": 28.0,
+            "rr_min": 10,
+            "rr_max": 20,
+            "rox_safe": 4.88,
+        }
+    if has_pneumonia or has_resp_fail:
+        return {
+            "phenotype": "Acute Respiratory Failure Envelope",
+            "spo2_min": 90.0,
+            "spo2_max": 95.0,
+            "fio2_warn": 0.55,
+            "peep_min": 5.0,
+            "peep_max": 16.0,
+            "vt_kg_min": 4.5,
+            "vt_kg_max": 7.5,
+            "driving_pressure_limit": 14.0,
+            "plateau_limit": 30.0,
+            "rr_min": 12,
+            "rr_max": 24,
+            "rox_safe": 4.88,
+        }
+    return {
+        "phenotype": "Standard Protective Envelope",
+        "spo2_min": 92.0,
+        "spo2_max": 96.0,
+        "fio2_warn": 0.50,
+        "peep_min": 5.0,
+        "peep_max": 14.0,
+        "vt_kg_min": 5.0,
+        "vt_kg_max": 8.0,
+            "driving_pressure_limit": 14.0,
+        "plateau_limit": 30.0,
+        "rr_min": 12,
+        "rr_max": 22,
+        "rox_safe": 4.88,
+    }
+
+
+class PatientVentilatorTargetPredictor:
+    """
+    Learns continuous target ventilator settings (FiO2, PEEP, Tidal Volume, RR)
+    and expected stable SpO2/Driving Pressure from stable non-deteriorating
+    MIMIC-IV patient trajectories rather than static if-else thresholds.
+    """
+
+    INPUT_FEATURES: Tuple[str, ...] = (
+        "spo2",
+        "driving_pressure",
+        "plateau_pressure",
+        "ph",
+        "paco2",
+        "pbw_kg",
+        "predicted_risk_xgb",
+        "has_ards",
+        "has_copd",
+        "has_pneumonia",
+        "has_sepsis",
+        "has_respiratory_failure",
+    )
+
+    def __init__(self, random_state: int = 42):
+        self.random_state = random_state
+        self.regressors: Dict[str, Any] = {}
+        self.medians: Dict[str, float] = {}
+        self.is_fitted: bool = False
+
+    def _build_feature_row(self, record: Dict[str, Any]) -> np.ndarray:
+        vals = []
+        for col in self.INPUT_FEATURES:
+            raw = record.get(col)
+            if raw is None or (isinstance(raw, float) and np.isnan(raw)):
+                vals.append(self.medians.get(col, 0.0))
+            else:
+                vals.append(float(raw))
+        return np.asarray(vals, dtype=float)
+
+    def fit_from_cohort(self, df: pd.DataFrame) -> "PatientVentilatorTargetPredictor":
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        stable_df = df
+        if "target_deterioration_lead" in df.columns and "instant_deterioration" in df.columns:
+            candidate = df[(df["target_deterioration_lead"] == 0) & (df["instant_deterioration"] == 0)]
+            if len(candidate) >= 100:
+                stable_df = candidate
+
+        work = pd.DataFrame(index=stable_df.index)
+        for col in self.INPUT_FEATURES:
+            if col in stable_df.columns:
+                series = pd.to_numeric(stable_df[col], errors="coerce")
+                med = float(series.median()) if series.notna().any() else 0.0
+                self.medians[col] = med
+                work[col] = series.fillna(med)
+            else:
+                self.medians[col] = 0.0
+                work[col] = 0.0
+
+        X = work[list(self.INPUT_FEATURES)].to_numpy(dtype=float)
+        for target_col in TARGET_SETTING_COLUMNS:
+            if target_col not in stable_df.columns:
+                continue
+            y = pd.to_numeric(stable_df[target_col], errors="coerce")
+            mask = y.notna().to_numpy()
+            if int(mask.sum()) < 50:
+                continue
+            reg = HistGradientBoostingRegressor(
+                max_iter=100,
+                max_depth=4,
+                learning_rate=0.06,
+                random_state=self.random_state,
+            )
+            reg.fit(X[mask], y.to_numpy(dtype=float)[mask])
+            self.regressors[target_col] = reg
+
+        self.is_fitted = len(self.regressors) > 0
+        return self
+
+    def predict_targets(self, record: Dict[str, Any]) -> Dict[str, float]:
+        """Predict personalized ML ventilator settings for the given patient state."""
+        if not self.is_fitted:
+            return {}
+        x_row = self._build_feature_row(record).reshape(1, -1)
+        preds: Dict[str, float] = {}
+        if "fio2" in self.regressors:
+            preds["fio2"] = float(np.clip(self.regressors["fio2"].predict(x_row)[0], 0.21, 1.00))
+        if "peep" in self.regressors:
+            preds["peep"] = float(np.clip(self.regressors["peep"].predict(x_row)[0], 5.0, 20.0))
+        if "tidal_volume" in self.regressors:
+            pbw = max(35.0, float(record.get("pbw_kg") or 70.0))
+            raw_vt = float(self.regressors["tidal_volume"].predict(x_row)[0])
+            preds["tidal_volume_ml"] = float(np.clip(raw_vt, 4.0 * pbw, 8.0 * pbw))
+        if "respiratory_rate" in self.regressors:
+            preds["respiratory_rate"] = float(np.clip(self.regressors["respiratory_rate"].predict(x_row)[0], 10.0, 30.0))
+        return preds

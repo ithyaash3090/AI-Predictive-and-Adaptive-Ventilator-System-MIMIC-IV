@@ -10,6 +10,8 @@ const INITIAL_DASHBOARD_STATE = {
   diagnosisLoading: false,
   diagnosisReport: null,
   activeTab: "monitor",
+  selectedModelKey: "xgboost",
+  supervisionMode: "SUPERVISED",
   autonomousMode: false,
   alertSoundEnabled: false,
   activeAlarm: null,
@@ -416,87 +418,272 @@ function renderPatientDemographics(demo) {
   document.getElementById("badge-diagnoses").innerText = diags.length > 0 ? diags.join(", ") : "ICU Admission";
 }
 
-function renderLongitudinalTelemetry(ts) {
+function getPatientPhenotypeEnvelope(demo) {
+  const d = demo || {};
+  if (d.has_ards) {
+    return {
+      label: "ARDS Target",
+      spo2Min: 88, spo2Max: 92,
+      fio2Warn: 0.60, peepMin: 8, peepMax: 20,
+      vtKgMin: 4.0, vtKgMax: 6.5, dpLimit: 14.0, rrMin: 14, rrMax: 26, roxSafe: 4.88
+    };
+  }
+  if (d.has_copd) {
+    return {
+      label: "COPD Target",
+      spo2Min: 88, spo2Max: 92,
+      fio2Warn: 0.50, peepMin: 5, peepMax: 12,
+      vtKgMin: 5.0, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 10, rrMax: 20, roxSafe: 4.88
+    };
+  }
+  if (d.has_pneumonia || d.has_respiratory_failure) {
+    return {
+      label: "Resp Failure Target",
+      spo2Min: 90, spo2Max: 95,
+      fio2Warn: 0.55, peepMin: 5, peepMax: 16,
+      vtKgMin: 4.5, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 12, rrMax: 24, roxSafe: 4.88
+    };
+  }
+  return {
+    label: "Standard Target",
+    spo2Min: 92, spo2Max: 96,
+    fio2Warn: 0.50, peepMin: 5, peepMax: 14,
+    vtKgMin: 5.0, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88
+  };
+}
+
+function setTileBadgeState(cardId, badgeId, state, badgeText) {
+  const card = document.getElementById(cardId);
+  const badge = document.getElementById(badgeId);
+  if (card) {
+    card.classList.remove("state-normal", "state-warning", "state-critical");
+    card.classList.add(state === "critical" ? "state-critical" : state === "warning" ? "state-warning" : "state-normal");
+  }
+  if (badge) {
+    badge.className = state === "critical"
+      ? "badge badge-critical badge-sm"
+      : state === "warning"
+        ? "badge badge-warning badge-sm"
+        : "badge badge-normal badge-sm";
+    badge.innerText = badgeText;
+  }
+}
+
+let patientPlaybackTimer = null;
+
+function stepPatientHour(delta) {
+  const patientData = dashboardState.getState().currentPatientData;
+  if (!patientData || !Array.isArray(patientData.timeseries) || patientData.timeseries.length === 0) return;
+  const ts = patientData.timeseries;
+  const scrubber = document.getElementById("patient-hour-scrubber");
+  const curr = scrubber ? parseInt(scrubber.value, 10) || 0 : 0;
+  const nextIdx = Math.max(0, Math.min(ts.length - 1, curr + delta));
+  renderLongitudinalTelemetry(ts, nextIdx);
+}
+
+function onPatientHourScrubberInput(idxStr) {
+  const patientData = dashboardState.getState().currentPatientData;
+  if (!patientData || !Array.isArray(patientData.timeseries) || patientData.timeseries.length === 0) return;
+  const idx = parseInt(idxStr, 10) || 0;
+  renderLongitudinalTelemetry(patientData.timeseries, idx);
+}
+
+function togglePatientPlayback() {
+  const btn = document.getElementById("btn-patient-play");
+  if (patientPlaybackTimer) {
+    clearInterval(patientPlaybackTimer);
+    patientPlaybackTimer = null;
+    if (btn) btn.innerText = "Play Timeline";
+    return;
+  }
+  const patientData = dashboardState.getState().currentPatientData;
+  if (!patientData || !Array.isArray(patientData.timeseries) || patientData.timeseries.length <= 1) return;
+  if (btn) btn.innerText = "Pause Timeline";
+  patientPlaybackTimer = setInterval(() => {
+    const data = dashboardState.getState().currentPatientData;
+    const ts = data && data.timeseries ? data.timeseries : [];
+    const scrubber = document.getElementById("patient-hour-scrubber");
+    if (!ts.length || !scrubber) {
+      clearInterval(patientPlaybackTimer);
+      patientPlaybackTimer = null;
+      return;
+    }
+    const curr = parseInt(scrubber.value, 10) || 0;
+    const nextIdx = curr + 1 >= ts.length ? 0 : curr + 1;
+    renderLongitudinalTelemetry(ts, nextIdx);
+  }, 900);
+}
+
+function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
   if (!ts || ts.length === 0) return;
 
-  // Most recent or peak deteriorated step to showcase clinical decision support
-  const deterioratedSteps = ts.filter(r => r.instant_deterioration === 1 || r.target_deterioration_lead === 1);
-  const currentStep = deterioratedSteps.length > 0 ? deterioratedSteps[0] : ts[ts.length - 1];
+  let currentIdx = explicitStepIndex;
+  if (currentIdx == null || !Number.isFinite(currentIdx)) {
+    const deterioratedSteps = ts.filter(r => r.instant_deterioration === 1 || r.target_deterioration_lead === 1);
+    const firstDet = deterioratedSteps.length > 0 ? deterioratedSteps[0] : ts[ts.length - 1];
+    currentIdx = Math.max(0, ts.indexOf(firstDet));
+  }
+  currentIdx = Math.max(0, Math.min(ts.length - 1, currentIdx));
+  const currentStep = ts[currentIdx];
 
-  // 1. Update Telemetry Tiles
-  const spo2 = currentStep.spo2 != null ? currentStep.spo2.toFixed(1) : "95.0";
-  const fio2 = currentStep.fio2 != null ? currentStep.fio2.toFixed(2) : "0.35";
-  const peep = currentStep.peep != null ? currentStep.peep.toFixed(1) : "5.0";
-  const dp = currentStep.driving_pressure != null ? currentStep.driving_pressure.toFixed(1) : "11.0";
-  const vt = currentStep.tidal_volume != null ? Math.round(currentStep.tidal_volume) : 450;
-  const rr = currentStep.respiratory_rate != null ? Math.round(currentStep.respiratory_rate) : 18;
-  const rox = currentStep.rox_index != null ? currentStep.rox_index.toFixed(1) : "14.2";
-  const mapVal = currentStep.mean_arterial_pressure != null ? Math.round(currentStep.mean_arterial_pressure) : 75;
+  const scrubberEl = document.getElementById("patient-hour-scrubber");
+  const hourLabelEl = document.getElementById("patient-hour-label");
+  if (scrubberEl) {
+    scrubberEl.max = String(Math.max(0, ts.length - 1));
+    scrubberEl.value = String(currentIdx);
+  }
+  if (hourLabelEl) {
+    const hrVal = currentStep.hour_from_intime != null ? currentStep.hour_from_intime : currentIdx;
+    hourLabelEl.innerText = `Hr ${hrVal} (${currentIdx + 1}/${ts.length})`;
+  }
 
-  document.getElementById("val-spo2").innerHTML = `${spo2} <span class="tile-unit">%</span>`;
-  document.getElementById("val-fio2").innerHTML = `${fio2} <span class="tile-unit"></span>`;
-  document.getElementById("val-peep").innerHTML = `${peep} <span class="tile-unit">cmH2O</span>`;
-  
-  const dpEl = document.getElementById("val-dp");
-  dpEl.innerHTML = `${dp} <span class="tile-unit">cmH2O</span>`;
-  dpEl.style.color = parseFloat(dp) > 14.0 ? "var(--accent-crimson)" : "var(--accent-emerald)";
-
+  // 1. Update Telemetry Tiles & Phenotype-Specific Status Badges
   const patientState = dashboardState.getState().currentPatientData;
-  const pbwKg = patientState && patientState.demographics ? patientState.demographics.pbw_kg : 70.0;
-  const isArdsOrCopd = patientState && patientState.demographics
-    ? (patientState.demographics.has_ards || patientState.demographics.has_copd)
-    : false;
+  const demo = patientState && patientState.demographics ? patientState.demographics : {};
+  const pbwKg = demo.pbw_kg || 70.0;
+  const isArdsOrCopd = Boolean(demo.has_ards || demo.has_copd);
+  const env = getPatientPhenotypeEnvelope(demo);
 
-  document.getElementById("val-vt").innerHTML = `${vt} <span class="tile-unit">mL</span>`;
-  document.getElementById("val-vt-kg").innerText = `${(vt / pbwKg).toFixed(1)} mL/kg PBW`;
-  document.getElementById("val-rr").innerHTML = `${rr} <span class="tile-unit">bpm</span>`;
-  document.getElementById("val-rox").innerHTML = `${rox} <span class="tile-unit"></span>`;
-  document.getElementById("val-map").innerHTML = `${mapVal} <span class="tile-unit">mmHg</span>`;
+  const spo2Num = currentStep.spo2 != null ? Number(currentStep.spo2) : 95.0;
+  const fio2Num = currentStep.fio2 != null ? Number(currentStep.fio2) : 0.35;
+  const peepNum = currentStep.peep != null ? Number(currentStep.peep) : 5.0;
+  const dpNum = currentStep.driving_pressure != null ? Number(currentStep.driving_pressure) : 11.0;
+  const vtNum = currentStep.tidal_volume != null ? Math.round(Number(currentStep.tidal_volume)) : 450;
+  const rrNum = currentStep.respiratory_rate != null ? Math.round(Number(currentStep.respiratory_rate)) : 18;
+  const roxNum = currentStep.rox_index != null ? Number(currentStep.rox_index) : 14.2;
+  const mapNum = currentStep.mean_arterial_pressure != null ? Math.round(Number(currentStep.mean_arterial_pressure)) : 75;
+  const vtPerKg = vtNum / pbwKg;
+
+  document.getElementById("val-spo2").innerHTML = `${spo2Num.toFixed(1)} <span class="tile-unit">%</span>`;
+  document.getElementById("val-fio2").innerHTML = `${fio2Num.toFixed(2)} <span class="tile-unit"></span>`;
+  document.getElementById("val-peep").innerHTML = `${peepNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`;
+
+  const dpEl = document.getElementById("val-dp");
+  dpEl.innerHTML = `${dpNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`;
+  dpEl.style.color = dpNum > env.dpLimit ? "var(--accent-crimson)" : "var(--accent-emerald)";
+
+  document.getElementById("val-vt").innerHTML = `${vtNum} <span class="tile-unit">mL</span>`;
+  document.getElementById("val-vt-kg").innerText = `${vtPerKg.toFixed(1)} mL/kg PBW`;
+  document.getElementById("val-rr").innerHTML = `${rrNum} <span class="tile-unit">bpm</span>`;
+  document.getElementById("val-rox").innerHTML = `${roxNum.toFixed(1)} <span class="tile-unit"></span>`;
+  document.getElementById("val-map").innerHTML = `${mapNum} <span class="tile-unit">mmHg</span>`;
+
+  // Update disease-specific target labels on tiles
+  const tSpo2 = document.getElementById("target-spo2");
+  if (tSpo2) tSpo2.innerText = `${env.label}: ${env.spo2Min}-${env.spo2Max}%`;
+  const tFio2 = document.getElementById("target-fio2");
+  if (tFio2) tFio2.innerText = `${env.label}: <= ${env.fio2Warn.toFixed(2)}`;
+  const tPeep = document.getElementById("target-peep");
+  if (tPeep) tPeep.innerText = `${env.label}: ${env.peepMin}-${env.peepMax} cmH2O`;
+  const tDp = document.getElementById("target-dp");
+  if (tDp) tDp.innerText = `Limit: <= ${env.dpLimit.toFixed(1)} cmH2O`;
+
+  // Dynamically evaluate every tile badge & border against patient phenotype envelope
+  setTileBadgeState(
+    "card-spo2", "badge-status-spo2",
+    spo2Num < env.spo2Min - 2 ? "critical" : (spo2Num < env.spo2Min || spo2Num > 98) ? "warning" : "normal",
+    spo2Num < env.spo2Min - 2 ? "HYPOXEMIA" : spo2Num < env.spo2Min ? "LOW" : spo2Num > 98 ? "WEAN O2" : "STABLE"
+  );
+  setTileBadgeState(
+    "card-fio2", "badge-status-fio2",
+    fio2Num >= 0.70 ? "critical" : fio2Num > env.fio2Warn ? "warning" : "normal",
+    fio2Num >= 0.70 ? "HIGH O2" : fio2Num > env.fio2Warn ? "ELEVATED" : "SAFE"
+  );
+  setTileBadgeState(
+    "card-peep", "badge-status-peep",
+    (peepNum > 18 || peepNum < env.peepMin) ? "warning" : "normal",
+    peepNum < env.peepMin ? "BELOW TARGET" : "BOUNDED"
+  );
+  setTileBadgeState(
+    "card-dp", "badge-status-dp",
+    dpNum > 18 ? "critical" : dpNum > env.dpLimit ? "warning" : "normal",
+    dpNum > 18 ? "HIGH STRAIN" : dpNum > env.dpLimit ? "BORDERLINE" : "SAFE"
+  );
+  setTileBadgeState(
+    "card-vt", "badge-status-vt",
+    (vtPerKg > env.vtKgMax || vtPerKg < env.vtKgMin) ? "warning" : "normal",
+    vtPerKg > env.vtKgMax ? "OVERDISTEND" : vtPerKg < env.vtKgMin ? "LOW VT" : "TARGET"
+  );
+  setTileBadgeState(
+    "card-rr", "badge-status-rr",
+    rrNum >= 30 ? "critical" : rrNum > env.rrMax ? "warning" : "normal",
+    rrNum >= 30 ? "TACHYPNEA" : rrNum > env.rrMax ? "ELEVATED" : "NORMAL"
+  );
+  setTileBadgeState(
+    "card-rox", "badge-status-rox",
+    roxNum < 3.85 ? "critical" : roxNum < env.roxSafe ? "warning" : "normal",
+    roxNum < 3.85 ? "CRITICAL" : roxNum < env.roxSafe ? "HIGH RISK" : "LOW RISK"
+  );
+  setTileBadgeState(
+    "card-map", "badge-status-map",
+    mapNum < 60 ? "critical" : mapNum < 65 ? "warning" : "normal",
+    mapNum < 65 ? "HYPOTENSIVE" : "ADEQUATE"
+  );
 
   // 2. Evaluate Telemetry Threshold Warnings
   const computedPlateau = currentStep.plateau_pressure != null
     ? currentStep.plateau_pressure
-    : (parseFloat(peep) + parseFloat(dp));
+    : (peepNum + dpNum);
   evaluateThresholdToast({
-    spo2: parseFloat(spo2),
-    driving_pressure: parseFloat(dp),
-    rox_index: parseFloat(rox),
+    spo2: spo2Num,
+    driving_pressure: dpNum,
+    rox_index: roxNum,
     plateau_pressure: computedPlateau,
   });
 
-  // 3. Predictive Risk Gauge & Early Warning Lead-Time Banner
-  const risk = currentStep.predicted_risk_xgb != null ? currentStep.predicted_risk_xgb : 0.20;
+  // 3. Predictive Risk Gauge & Exact Time-to-Deterioration Banner
+  const risk = getSelectedModelRisk(currentStep);
   updateRiskGauge(risk);
   updateLeadTimeBadge(risk, ts, currentIdx);
+  if (currentStep.predicted_hours_to_deterioration != null) {
+    const predHrs = Number(currentStep.predicted_hours_to_deterioration);
+    const currHr = currentStep.hour_from_intime != null ? Number(currentStep.hour_from_intime) : currentIdx;
+    const countdownEl = document.getElementById("lead-time-countdown");
+    if (countdownEl && Number.isFinite(predHrs)) {
+      const onsetHr = Math.round(currHr + predHrs);
+      countdownEl.innerText = predHrs < 11.5
+        ? `~${predHrs.toFixed(1)}h (ICU Hr ${onsetHr})`
+        : "Low Imminent Risk (>12h)";
+    }
+  }
 
   // 3b. Dynamic High-Risk Visual Alarm Banner & Opt-In Web Audio Chime
   evaluateVisualAlarmBanner({
-    spo2: parseFloat(spo2),
-    driving_pressure: parseFloat(dp),
-    rox_index: parseFloat(rox),
+    spo2: spo2Num,
+    driving_pressure: dpNum,
+    rox_index: roxNum,
     plateau_pressure: computedPlateau,
   }, risk);
 
-  // 3. Clinical Risk Drivers
+  // 4. Clinical Risk Drivers (single unified live panel)
   renderRiskDrivers(currentStep);
 
-  // 4. Longitudinal Timeseries Chart
-  renderChart(ts);
+  // 5. Longitudinal Timeseries Chart (rebuild on patient switch or first render)
+  if (explicitStepIndex === null || !dashboardState.getState().charts.timeseriesChart) {
+    renderChart(ts);
+  }
 
-  // 5. Query Adaptive Recommendation
+  // 6. Query ML-Personalized + ARDSNet-Bounded Adaptive Recommendation
+  const activeSupervisionMode = dashboardState.getState().supervisionMode || "SUPERVISED";
   fetchRecommendation({
-    fio2: parseFloat(fio2),
-    peep: parseFloat(peep),
-    tidal_volume_ml: parseFloat(vt),
-    respiratory_rate: parseInt(rr),
-    spo2: parseFloat(spo2),
-    driving_pressure: parseFloat(dp),
-    plateau_pressure: currentStep.plateau_pressure || (parseFloat(peep) + parseFloat(dp)),
+    fio2: fio2Num,
+    peep: peepNum,
+    tidal_volume_ml: vtNum,
+    respiratory_rate: rrNum,
+    spo2: spo2Num,
+    driving_pressure: dpNum,
+    plateau_pressure: computedPlateau,
     ph: currentStep.ph || 7.40,
     paco2: currentStep.paco2 || 40.0,
     pbw_kg: pbwKg,
     predicted_risk: risk,
-    is_ards_or_copd: isArdsOrCopd
+    is_ards_or_copd: isArdsOrCopd,
+    has_ards: Boolean(demo.has_ards),
+    has_copd: Boolean(demo.has_copd),
+    has_pneumonia: Boolean(demo.has_pneumonia),
+    has_sepsis: Boolean(demo.has_sepsis),
+    has_respiratory_failure: Boolean(demo.has_respiratory_failure),
+    supervision_mode: activeSupervisionMode
   });
 }
 
@@ -610,37 +797,81 @@ function updateRiskGauge(risk) {
 
 function renderRiskDrivers(step) {
   const container = document.getElementById("patient-risk-drivers");
-  container.innerHTML = "";
+  if (container) container.innerHTML = "";
 
-  const drivers = [];
-  if (step.sf_ratio && step.sf_ratio < 220) {
-    drivers.push({ name: "SpO2/FiO2 Ratio Decline", val: `${step.sf_ratio.toFixed(0)} (Target > 300)`, severity: "high" });
+  const sf = step && step.sf_ratio != null ? Number(step.sf_ratio) : 310;
+  const dp = step && step.driving_pressure != null ? Number(step.driving_pressure) : 11.0;
+  const fio2 = step && step.fio2 != null ? Number(step.fio2) : 0.35;
+  const rox = step && step.rox_index != null ? Number(step.rox_index) : 14.2;
+  const lactate = step && step.lactate != null ? Number(step.lactate) : null;
+
+  const rankedDrivers = [
+    {
+      name: "SpO2 / FiO2 Ratio",
+      val: `${Math.round(sf)} mmHg eq.`,
+      pct: Math.round(Math.min(98, Math.max(12, ((350 - sf) / 230) * 100))),
+      tier: sf < 200 ? "critical" : sf < 260 ? "warning" : "normal",
+      dir: sf < 235 ? "INCREASES RISK" : "PROTECTIVE",
+      elevating: sf < 235,
+    },
+    {
+      name: "Driving Pressure (DeltaP)",
+      val: `${dp.toFixed(1)} cmH2O`,
+      pct: Math.round(Math.min(96, Math.max(15, (dp / 22) * 100))),
+      tier: dp > 16 ? "critical" : dp > 14 ? "warning" : "normal",
+      dir: dp > 14 ? "ELEVATED STRAIN" : "SAFE LUNG STRAIN",
+      elevating: dp > 14,
+    },
+    {
+      name: "ROX Index",
+      val: `${rox.toFixed(2)}`,
+      pct: Math.round(Math.min(95, Math.max(15, ((18 - rox) / 14) * 100))),
+      tier: rox < 4.88 ? "critical" : rox < 8.0 ? "warning" : "normal",
+      dir: rox < 4.88 ? "EXHAUSTION RISK" : "PROTECTIVE",
+      elevating: rox < 4.88,
+    },
+  ];
+
+  if (fio2 >= 0.50) {
+    rankedDrivers.push({
+      name: "Elevated FiO2 Support",
+      val: `${(fio2 * 100).toFixed(0)}%`,
+      pct: Math.round(Math.min(95, fio2 * 100)),
+      tier: fio2 >= 0.70 ? "critical" : "warning",
+      dir: "O2 DEPENDENCE",
+      elevating: true,
+    });
   }
-  if (step.driving_pressure && step.driving_pressure > 14) {
-    drivers.push({ name: "Driving Pressure Strain", val: `${step.driving_pressure.toFixed(1)} cmH2O (>14.0)`, severity: "high" });
-  }
-  if (step.fio2 && step.fio2 >= 0.50) {
-    drivers.push({ name: "Elevated Oxygen Fraction", val: `FiO2 ${(step.fio2 * 100).toFixed(0)}%`, severity: "medium" });
-  }
-  if (step.rox_index && step.rox_index < 4.88) {
-    drivers.push({ name: "Low ROX Index", val: `${step.rox_index.toFixed(2)} (<4.88 exhaustion)`, severity: "high" });
-  }
-  if (step.lactate && step.lactate > 2.0) {
-    drivers.push({ name: "Elevated Arterial Lactate", val: `${step.lactate.toFixed(1)} mmol/L`, severity: "medium" });
+  if (lactate != null && lactate > 2.0) {
+    rankedDrivers.push({
+      name: "Arterial Lactate",
+      val: `${lactate.toFixed(1)} mmol/L`,
+      pct: Math.round(Math.min(95, (lactate / 10.0) * 100)),
+      tier: lactate >= 4.0 ? "critical" : "warning",
+      dir: "HYPOPERFUSION",
+      elevating: true,
+    });
   }
 
-  if (drivers.length === 0) {
-    drivers.push({ name: "Physiological Metrics in Range", val: "Optimal oxygenation & mechanics", severity: "normal" });
+  const listEl = document.getElementById("clinical-drivers-breakdown");
+  if (listEl) {
+    listEl.innerHTML = "";
+    rankedDrivers.slice(0, 4).forEach((d, idx) => {
+      const li = document.createElement("li");
+      li.className = "driver-row";
+      li.setAttribute("data-driver-rank", String(idx + 1));
+      li.innerHTML = `
+        <span class="driver-rank">#${idx + 1}</span>
+        <span class="driver-feature-name">${d.name}</span>
+        <span class="driver-current-value">${d.val}</span>
+        <div class="driver-contribution-track" role="progressbar" aria-label="${d.name} contribution" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.pct}">
+          <div class="driver-contribution-fill driver-fill-${d.tier}" style="width: ${d.pct}%;"></div>
+        </div>
+        <span class="driver-direction ${d.elevating ? "direction-elevating" : "direction-protective"}">${d.dir}</span>
+      `;
+      listEl.appendChild(li);
+    });
   }
-
-  drivers.forEach(d => {
-    const row = document.createElement("div");
-    row.style.display = "flex";
-    row.style.justifyContent = "space-between";
-    const color = d.severity === "high" ? "#f87171" : d.severity === "medium" ? "#fbbf24" : "#34d399";
-    row.innerHTML = `<span style="color: var(--text-secondary);">${d.name}:</span><strong style="color: ${color}; font-family: var(--font-mono);">${d.val}</strong>`;
-    container.appendChild(row);
-  });
 }
 
 /**
@@ -748,9 +979,9 @@ function buildTimeseriesChartConfig(timeseries) {
         },
         y: {
           position: "left",
-          min: 60,
+          min: 20,
           max: 100,
-          ticks: { color: "#38bdf8", stepSize: 10 },
+          ticks: { color: "#38bdf8", stepSize: 20 },
           grid: { color: "rgba(255,255,255,0.05)" },
           border: { display: false },
           title: { display: true, text: "Oxygenation (%)", color: "#38bdf8" }
@@ -1009,23 +1240,123 @@ async function applyRecommendation(actionType) {
   return openConfirmationModal(actionType);
 }
 
-function toggleAutonomousMode() {
-  const nextAutonomous = !dashboardState.getState().autonomousMode;
-  dashboardState.setState({ autonomousMode: nextAutonomous });
-  const statusEl = document.getElementById("auto-mode-status");
-  if (nextAutonomous) {
-    statusEl.innerText = "ACTIVE (SIM)";
-    statusEl.style.color = "var(--accent-cyan)";
-    showToast("Autonomous research mode enabled in controlled sandbox.");
-  } else {
-    statusEl.innerText = "OFF";
-    statusEl.style.color = "var(--accent-emerald)";
-    showToast("Autonomous mode disabled. Clinician sign-off required.");
+function getSelectedModelRisk(step) {
+  const modelKey = (dashboardState.getState().selectedModelKey || "xgboost").toLowerCase();
+  const fieldMap = {
+    xgboost: "predicted_risk_xgb",
+    lightgbm: "predicted_risk_lgbm",
+    random_forest: "predicted_risk_rf",
+    logistic_regression: "predicted_risk_logreg",
+  };
+  const primaryField = fieldMap[modelKey] || "predicted_risk_xgb";
+  if (step && step[primaryField] != null && Number.isFinite(Number(step[primaryField]))) {
+    return Number(step[primaryField]);
   }
+  if (step && step.predicted_risk_xgb != null && Number.isFinite(Number(step.predicted_risk_xgb))) {
+    return Number(step.predicted_risk_xgb);
+  }
+  return 0.20;
+}
+
+function onModelSelectorChange(modelKey) {
+  const labels = {
+    xgboost: "XGBoost v1.0",
+    lightgbm: "LightGBM v1.0",
+    random_forest: "Random Forest",
+    logistic_regression: "Logistic Regression",
+  };
+  const normalized = String(modelKey || "xgboost").toLowerCase();
+  dashboardState.setState({ selectedModelKey: normalized });
+
+  const tagEl = document.getElementById("risk-model-tag");
+  if (tagEl) {
+    tagEl.innerText = labels[normalized] || "XGBoost v1.0";
+  }
+
+  const patientData = dashboardState.getState().currentPatientData;
+  if (patientData && Array.isArray(patientData.timeseries) && patientData.timeseries.length > 0) {
+    renderLongitudinalTelemetry(patientData.timeseries);
+  }
+  showToast(`Switched risk engine to ${labels[normalized] || normalized}.`, "normal", 2500);
+}
+
+function setSupervisionMode(mode) {
+  const normalized = String(mode || "SUPERVISED").toUpperCase();
+  const isAutonomous = normalized === "AUTONOMOUS";
+  const isManual = normalized === "MANUAL";
+
+  dashboardState.setState({
+    supervisionMode: normalized,
+    autonomousMode: isAutonomous,
+  });
+
+  const btnMap = {
+    AUTONOMOUS: document.getElementById("mode-btn-autonomous"),
+    SUPERVISED: document.getElementById("mode-btn-supervised"),
+    MANUAL: document.getElementById("mode-btn-manual"),
+  };
+  Object.entries(btnMap).forEach(([key, btn]) => {
+    if (!btn) return;
+    const active = key === normalized;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", active ? "true" : "false");
+  });
+
+  const badgeEl = document.getElementById("override-mode-indicator");
+  if (badgeEl) {
+    badgeEl.innerText = normalized;
+    badgeEl.className = isManual
+      ? "badge badge-critical badge-sm"
+      : isAutonomous
+        ? "badge badge-normal badge-sm"
+        : "badge badge-supervised badge-sm";
+  }
+
+  const statusEl = document.getElementById("auto-mode-status");
+  if (statusEl) {
+    statusEl.innerText = isAutonomous ? "ACTIVE" : isManual ? "MANUAL" : "OFF";
+    statusEl.style.color = isAutonomous
+      ? "var(--accent-cyan)"
+      : isManual
+        ? "var(--status-critical)"
+        : "var(--accent-emerald)";
+  }
+
+  const lastPayload = dashboardState.getState().lastRecommendationPayload;
+  if (lastPayload) {
+    fetchRecommendation({ ...lastPayload, supervision_mode: normalized });
+  }
+
+  const toastMsg = isManual
+    ? "MANUAL override active: automated titration suspended."
+    : isAutonomous
+      ? "AUTONOMOUS mode active: bounded auto-titration enabled."
+      : "SUPERVISED mode active: clinician sign-off required.";
+  showToast(toastMsg, isManual ? "warning" : "normal", 3000);
+}
+
+function toggleAutonomousMode() {
+  const nextMode = dashboardState.getState().autonomousMode ? "SUPERVISED" : "AUTONOMOUS";
+  return setSupervisionMode(nextMode);
 }
 
 function openModifyModal() {
-  showToast("Modify Settings Panel: Clinician parameter slider active.");
+  const lastPayload = dashboardState.getState().lastRecommendationPayload;
+  if (!lastPayload) {
+    showToast("Select an ICU stay first to modify ventilator settings.", "warning");
+    return;
+  }
+  const nextFio2Str = typeof window !== "undefined" && typeof window.prompt === "function"
+    ? window.prompt("Enter target FiO2 (0.21 - 1.00):", String(lastPayload.fio2))
+    : null;
+  if (nextFio2Str === null) return;
+  const parsedFio2 = parseFloat(nextFio2Str);
+  if (!Number.isFinite(parsedFio2) || parsedFio2 < 0.21 || parsedFio2 > 1.0) {
+    showToast("Invalid FiO2 value. Must be between 0.21 and 1.00.", "critical");
+    return;
+  }
+  fetchRecommendation({ ...lastPayload, fio2: parsedFio2 });
+  showToast(`Clinician modified FiO2 input to ${parsedFio2.toFixed(2)} and refreshed bounds.`, "normal");
 }
 
 // -------------------------------------------------------------
@@ -1304,23 +1635,167 @@ function renderFeatureImportance(features) {
 // -------------------------------------------------------------
 // MODULE 4: Physiological Respiratory Simulator
 // -------------------------------------------------------------
+let simAnimationTimer = null;
+let lastSimulationData = null;
+let simCurrentStepIdx = 0;
+
+function updateSimulationStepReadout(data, stepIdx) {
+  if (!data || !Array.isArray(data.fixed_history) || !Array.isArray(data.adaptive_history)) return;
+  const maxIdx = Math.min(data.fixed_history.length, data.adaptive_history.length) - 1;
+  if (maxIdx < 0) return;
+  const idx = Math.max(0, Math.min(maxIdx, stepIdx));
+  const f = data.fixed_history[idx];
+  const a = data.adaptive_history[idx];
+
+  const hrEl = document.getElementById("sim-live-hour");
+  const fixRowEl = document.getElementById("sim-live-fixed-row");
+  const adaRowEl = document.getElementById("sim-live-adaptive-row");
+  const actBadgeEl = document.getElementById("sim-live-action-badge");
+
+  if (hrEl) hrEl.innerText = `Hour ${f.hour} / ${maxIdx}`;
+  if (fixRowEl && f && f.settings && f.vitals) {
+    fixRowEl.innerText = `FiO2 ${f.settings.fio2.toFixed(2)} | PEEP ${f.settings.peep.toFixed(1)} | Vt ${Math.round(f.settings.tidal_volume_ml)} mL | SpO2 ${f.vitals.spo2.toFixed(1)}% | DP ${f.vitals.driving_pressure.toFixed(1)} cmH2O`;
+  }
+  if (adaRowEl && a && a.settings && a.vitals) {
+    adaRowEl.innerText = `FiO2 ${a.settings.fio2.toFixed(2)} | PEEP ${a.settings.peep.toFixed(1)} | Vt ${Math.round(a.settings.tidal_volume_ml)} mL | SpO2 ${a.vitals.spo2.toFixed(1)}% | DP ${a.vitals.driving_pressure.toFixed(1)} cmH2O`;
+  }
+  if (actBadgeEl && a && a.recommendation && a.recommendation.setting_deltas) {
+    const d = a.recommendation.setting_deltas;
+    const changes = [];
+    if (d.delta_fio2) changes.push(`FiO2 ${d.delta_fio2 > 0 ? "+" : ""}${d.delta_fio2.toFixed(2)}`);
+    if (d.delta_peep) changes.push(`PEEP ${d.delta_peep > 0 ? "+" : ""}${d.delta_peep.toFixed(1)}`);
+    if (d.delta_tidal_volume_ml) changes.push(`Vt ${d.delta_tidal_volume_ml > 0 ? "+" : ""}${Math.round(d.delta_tidal_volume_ml)}mL`);
+    actBadgeEl.innerText = changes.length ? `AI Adjusted: ${changes.join(", ")}` : "Holding Target Envelope";
+    actBadgeEl.className = changes.length ? "badge badge-cyan badge-sm" : "badge badge-normal badge-sm";
+  }
+}
+
+function stopSimulationAnimation() {
+  if (simAnimationTimer) {
+    clearInterval(simAnimationTimer);
+    simAnimationTimer = null;
+  }
+}
+
 async function loadSimulation() {
-  await runLiveSimulation();
+  try {
+    const durationEl = document.getElementById("slider-duration");
+    const severityEl = document.getElementById("slider-severity");
+    const profileEl = document.getElementById("sim-profile-select");
+    const scenario = profileEl ? (profileEl.value === "ards" ? "acute_lung_injury" : profileEl.value) : "acute_lung_injury";
+    const sev = severityEl ? parseFloat(severityEl.value) : 0.8;
+    const data = await postSimulationRun({
+      scenario: scenario,
+      total_steps: durationEl ? parseInt(durationEl.value, 10) : 24,
+      compliance_drop_severity: sev,
+      shunt_spike_severity: sev,
+    });
+    lastSimulationData = data;
+    renderSimulationCharts(data);
+    renderSimulationSummary(data.summary);
+    updateSimulationStepReadout(data, (data.fixed_history || []).length - 1);
+  } catch (err) {
+    console.error("Error preloading simulation:", err);
+  }
 }
 
 async function runLiveSimulation() {
+  stopSimulationAnimation();
   const durationEl = document.getElementById("slider-duration");
+  const severityEl = document.getElementById("slider-severity");
+  const profileEl = document.getElementById("sim-profile-select");
+  const statusEl = document.getElementById("sim-sandbox-status");
   const duration = durationEl ? parseInt(durationEl.value, 10) : 24;
+  const severity = severityEl ? parseFloat(severityEl.value) : 0.8;
+  const scenario = profileEl ? (profileEl.value === "ards" ? "acute_lung_injury" : profileEl.value) : "acute_lung_injury";
+
+  const playBtn = document.getElementById("btn-sim-play");
+  const pauseBtn = document.getElementById("btn-sim-pause");
+  if (playBtn) playBtn.setAttribute("aria-pressed", "true");
+  if (pauseBtn) pauseBtn.setAttribute("aria-pressed", "false");
+  if (statusEl) statusEl.innerText = "Running Live Loop...";
 
   try {
-    const data = await postSimulationRun({ total_steps: duration });
-
-    renderSimulationCharts(data);
+    const data = await postSimulationRun({
+      scenario: scenario,
+      total_steps: duration,
+      compliance_drop_severity: severity,
+      shunt_spike_severity: severity,
+    });
+    lastSimulationData = data;
     renderSimulationSummary(data.summary);
-    showToast("Simulation execution completed.");
+    renderSimulationCharts(data);
+
+    simCurrentStepIdx = 0;
+    const totalLen = (data.fixed_history || []).length;
+    updateSimulationStepReadout(data, 0);
+
+    simAnimationTimer = setInterval(() => {
+      simCurrentStepIdx += 1;
+      if (simCurrentStepIdx >= totalLen) {
+        stopSimulationAnimation();
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        if (statusEl) statusEl.innerText = `Completed ${duration}h Run`;
+        showToast("Closed-loop simulation playback completed.", "normal", 2500);
+        return;
+      }
+      updateSimulationStepReadout(data, simCurrentStepIdx);
+    }, 350);
   } catch (err) {
     console.error("Error executing simulation:", err);
   }
+}
+
+function pauseSimulationSandbox() {
+  const playBtn = document.getElementById("btn-sim-play");
+  const pauseBtn = document.getElementById("btn-sim-pause");
+  const statusEl = document.getElementById("sim-sandbox-status");
+  const isPaused = pauseBtn && pauseBtn.getAttribute("aria-pressed") === "true";
+
+  if (!isPaused) {
+    stopSimulationAnimation();
+    if (pauseBtn) pauseBtn.setAttribute("aria-pressed", "true");
+    if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+    if (statusEl) statusEl.innerText = `Paused at Hr ${simCurrentStepIdx}`;
+    showToast("Simulation playback paused.", "normal", 2000);
+  } else if (lastSimulationData) {
+    const totalLen = (lastSimulationData.fixed_history || []).length;
+    if (pauseBtn) pauseBtn.setAttribute("aria-pressed", "false");
+    if (playBtn) playBtn.setAttribute("aria-pressed", "true");
+    if (statusEl) statusEl.innerText = "Running Live Loop...";
+    simAnimationTimer = setInterval(() => {
+      simCurrentStepIdx += 1;
+      if (simCurrentStepIdx >= totalLen) {
+        stopSimulationAnimation();
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        if (statusEl) statusEl.innerText = "Completed";
+        return;
+      }
+      updateSimulationStepReadout(lastSimulationData, simCurrentStepIdx);
+    }, 350);
+  }
+}
+
+async function resetSimulationSandbox() {
+  stopSimulationAnimation();
+  simCurrentStepIdx = 0;
+  const sevEl = document.getElementById("slider-severity");
+  const durEl = document.getElementById("slider-duration");
+  const profEl = document.getElementById("sim-profile-select");
+  const profLbl = document.getElementById("sim-profile-label");
+  const hoursLbl = document.getElementById("sim-hours-val");
+
+  if (sevEl) {
+    sevEl.value = "0.8";
+    updateSimSeverity(0.8);
+  }
+  if (durEl) durEl.value = "24";
+  if (hoursLbl) hoursLbl.innerText = "24 Hours";
+  if (profEl) profEl.value = "ards";
+  if (profLbl) profLbl.innerText = "ARDS";
+
+  await loadSimulation();
+  showToast("Simulation reset to baseline ARDS.", "normal", 2000);
 }
 
 function _buildSimulationDualAxisOptions(yTitle, yMin, yMax, yColor, y1Title, y1Min, y1Max, y1Color) {
@@ -1746,6 +2221,22 @@ function updateSimSeverity(val) {
   else label.innerText = "Acute Severe ARDS";
 }
 
+let sharedAudioCtx = null;
+
+function _getAudioContext() {
+  const AudioCtx = typeof window !== "undefined"
+    ? (window.AudioContext || window.webkitAudioContext)
+    : null;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === "suspended" && typeof sharedAudioCtx.resume === "function") {
+    sharedAudioCtx.resume();
+  }
+  return sharedAudioCtx;
+}
+
 /**
  * Toggles opt-in Web Audio API clinical alert synthesis (muted by default).
  */
@@ -1769,7 +2260,8 @@ function toggleAlertSound() {
     label.innerText = nextEnabled ? "Audio: ON" : "Audio: MUTED";
   }
   if (nextEnabled) {
-    playAlertTone("normal");
+    const activeAlarm = dashboardState.getState().activeAlarm;
+    playAlertTone(activeAlarm ? activeAlarm.severity : "normal");
     showToast("Clinical alert audio enabled.", "supervised");
   } else {
     showToast("Clinical alert audio muted.", "normal");
@@ -1778,32 +2270,38 @@ function toggleAlertSound() {
 }
 
 /**
- * Synthesizes a subtle clinical alert tone via Web Audio API only when
+ * Synthesizes an audible multi-pulse ICU alarm tone via Web Audio API when
  * explicitly enabled by the clinician (no external audio assets).
  */
 function playAlertTone(severity = "warning") {
   if (!dashboardState.getState().alertSoundEnabled) {
     return false;
   }
-  const AudioCtx = typeof window !== "undefined"
-    ? (window.AudioContext || window.webkitAudioContext)
-    : null;
-  if (!AudioCtx) {
+  const ctx = _getAudioContext();
+  if (!ctx) {
     return false;
   }
 
   try {
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = severity === "critical" ? "triangle" : "sine";
-    osc.frequency.setValueAtTime(severity === "critical" ? 880 : 660, ctx.currentTime);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.3);
+    const pulses = severity === "critical"
+      ? [880, 1046, 880]
+      : severity === "warning"
+        ? [660, 784]
+        : [523];
+    const gainLevel = severity === "critical" ? 0.18 : 0.12;
+    pulses.forEach((freq, idx) => {
+      const startAt = ctx.currentTime + idx * 0.16;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = severity === "critical" ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(freq, startAt);
+      gain.gain.setValueAtTime(gainLevel, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.13);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAt);
+      osc.stop(startAt + 0.14);
+    });
     return true;
   } catch (err) {
     console.warn("Web Audio alert synthesis skipped:", err);

@@ -83,6 +83,8 @@ class AdjustmentRecommendation:
     all_safety_passed: bool
     requires_clinician_approval: bool
     supervision_mode: str = SupervisionMode.SUPERVISED.value
+    ml_predicted_settings: Optional[Dict[str, Any]] = None
+    phenotype_envelope: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize recommendation output to dictionary."""
@@ -211,6 +213,8 @@ class BoundedAdaptiveVentilatorController:
         predicted_risk: float,
         is_ards_or_copd: bool = False,
         supervision_mode: Optional[Union[SupervisionMode, str]] = None,
+        ml_predicted_targets: Optional[Dict[str, float]] = None,
+        phenotype_envelope: Optional[Dict[str, Any]] = None,
     ) -> AdjustmentRecommendation:
         """
         Determine personalized, bounded adjustments to ventilator settings
@@ -272,14 +276,38 @@ class BoundedAdaptiveVentilatorController:
                 supervision_mode=active_mode.value,
             )
 
-        # 1. Determine target SpO2 window
-        target_spo2_min = c.target_spo2_ards_min if is_ards_or_copd else c.target_spo2_min
-        target_spo2_max = c.target_spo2_ards_max if is_ards_or_copd else c.target_spo2_max
+        # 1. Determine disease-phenotype target SpO2 & respiratory envelope
+        if phenotype_envelope:
+            target_spo2_min = float(phenotype_envelope.get("spo2_min", c.target_spo2_ards_min if is_ards_or_copd else c.target_spo2_min))
+            target_spo2_max = float(phenotype_envelope.get("spo2_max", c.target_spo2_ards_max if is_ards_or_copd else c.target_spo2_max))
+        else:
+            target_spo2_min = c.target_spo2_ards_min if is_ards_or_copd else c.target_spo2_min
+            target_spo2_max = c.target_spo2_ards_max if is_ards_or_copd else c.target_spo2_max
 
         prop_fio2 = float(current_settings.fio2)
         prop_peep = float(current_settings.peep)
         prop_vt = float(current_settings.tidal_volume_ml)
         prop_rr = int(current_settings.respiratory_rate)
+
+        # Blend personalized ML-predicted ventilator targets (if provided) before safety bounding
+        if ml_predicted_targets:
+            ml_fio2 = ml_predicted_targets.get("fio2")
+            ml_peep = ml_predicted_targets.get("peep")
+            ml_vt = ml_predicted_targets.get("tidal_volume_ml")
+            ml_rr = ml_predicted_targets.get("respiratory_rate")
+            if ml_fio2 is not None:
+                prop_fio2 = 0.5 * prop_fio2 + 0.5 * float(ml_fio2)
+            if ml_peep is not None:
+                prop_peep = 0.5 * prop_peep + 0.5 * float(ml_peep)
+            if ml_vt is not None:
+                prop_vt = 0.5 * prop_vt + 0.5 * float(ml_vt)
+            if ml_rr is not None:
+                prop_rr = int(round(0.5 * prop_rr + 0.5 * float(ml_rr)))
+            rationale.append(
+                f"ML Titration Regressor initialized personalized targets "
+                f"(FiO2 {prop_fio2:.2f}, PEEP {prop_peep:.1f}, Vt {prop_vt:.0f} mL, RR {prop_rr} bpm) "
+                f"for {phenotype_envelope.get('phenotype', 'patient profile') if phenotype_envelope else 'patient state'}."
+            )
 
         # --- A. OXYGENATION MANAGEMENT (FiO2 & PEEP Titration) ---
         if current_spo2 < target_spo2_min:
@@ -407,4 +435,6 @@ class BoundedAdaptiveVentilatorController:
             all_safety_passed=all_passed,
             requires_clinician_approval=requires_approval,
             supervision_mode=active_mode.value,
+            ml_predicted_settings=dict(ml_predicted_targets) if ml_predicted_targets else None,
+            phenotype_envelope=dict(phenotype_envelope) if phenotype_envelope else None,
         )

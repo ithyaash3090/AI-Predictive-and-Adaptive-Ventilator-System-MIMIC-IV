@@ -32,6 +32,7 @@ from src.adaptive.controller import (
     SafetyConstraints
 )
 from src.adaptive.simulator import RespiratorySimulator, PatientLungState
+from src.models.trainer import PatientVentilatorTargetPredictor, infer_disease_phenotype_envelope
 
 app = FastAPI(title="AI-Powered Adaptive and Predictive Ventilation Support System", version="1.0.0")
 
@@ -119,8 +120,21 @@ SIMULATION_PATH = "outputs/simulation_results.json"
 
 df_cohort = None
 benchmark_cache = None
+target_predictor = None
 _DIAGNOSIS_CACHE: Dict[tuple, Dict[str, Any]] = {}
 controller = BoundedAdaptiveVentilatorController()
+
+
+def get_target_predictor() -> Optional[PatientVentilatorTargetPredictor]:
+    """Lazily train/cache personalized ML ventilator setting predictor on stable cohort hours."""
+    global target_predictor
+    if target_predictor is None:
+        df = get_cohort_data()
+        if df is not None and len(df) > 0:
+            predictor = PatientVentilatorTargetPredictor()
+            predictor.fit_from_cohort(df)
+            target_predictor = predictor
+    return target_predictor
 
 def _resolve_cohort_path() -> Optional[str]:
     if os.path.exists(DATASET_PATH):
@@ -333,44 +347,84 @@ class RecommendationRequest(BaseModel):
     pbw_kg: float = 70.0
     predicted_risk: float = 0.20
     is_ards_or_copd: bool = False
+    has_ards: bool = False
+    has_copd: bool = False
+    has_pneumonia: bool = False
+    has_sepsis: bool = False
+    has_respiratory_failure: bool = False
+    supervision_mode: Optional[str] = None
 
 @app.post("/api/adaptive/recommend")
 async def get_recommendation(req: RecommendationRequest):
-    """Computes bounded adaptive recommendation and evaluates safety rules."""
+    """Computes ML-personalized, ARDSNet-bounded adaptive recommendation."""
     curr_settings = VentilatorSettings(
         fio2=req.fio2,
         peep=req.peep,
         tidal_volume_ml=req.tidal_volume_ml,
         respiratory_rate=req.respiratory_rate
     )
+    pplat = req.plateau_pressure if req.plateau_pressure is not None else (req.peep + (req.driving_pressure or 12.0))
+    dp = req.driving_pressure if req.driving_pressure is not None else 12.0
     vitals = {
         "spo2": req.spo2,
         "respiratory_rate": float(req.respiratory_rate),
-        "plateau_pressure": req.plateau_pressure if req.plateau_pressure is not None else (req.peep + (req.driving_pressure or 12.0)),
-        "driving_pressure": req.driving_pressure if req.driving_pressure is not None else 12.0,
+        "plateau_pressure": pplat,
+        "driving_pressure": dp,
         "ph": req.ph or 7.40,
         "paco2": req.paco2 or 40.0
     }
+
+    flags = {
+        "has_ards": req.has_ards,
+        "has_copd": req.has_copd,
+        "has_pneumonia": req.has_pneumonia,
+        "has_sepsis": req.has_sepsis,
+        "has_respiratory_failure": req.has_respiratory_failure or (req.is_ards_or_copd and not req.has_copd),
+    }
+    envelope = infer_disease_phenotype_envelope(flags)
+    predictor = get_target_predictor()
+    ml_targets = None
+    if predictor is not None and predictor.is_fitted:
+        ml_targets = predictor.predict_targets({
+            "spo2": req.spo2,
+            "driving_pressure": dp,
+            "plateau_pressure": pplat,
+            "ph": req.ph or 7.40,
+            "paco2": req.paco2 or 40.0,
+            "pbw_kg": req.pbw_kg,
+            "predicted_risk_xgb": req.predicted_risk,
+            "has_ards": int(flags["has_ards"]),
+            "has_copd": int(flags["has_copd"]),
+            "has_pneumonia": int(flags["has_pneumonia"]),
+            "has_sepsis": int(flags["has_sepsis"]),
+            "has_respiratory_failure": int(flags["has_respiratory_failure"]),
+        })
 
     rec = controller.evaluate_and_recommend(
         current_settings=curr_settings,
         patient_vitals=vitals,
         pbw_kg=req.pbw_kg,
         predicted_risk=req.predicted_risk,
-        is_ards_or_copd=req.is_ards_or_copd
+        is_ards_or_copd=req.is_ards_or_copd or req.has_ards or req.has_copd,
+        supervision_mode=req.supervision_mode,
+        ml_predicted_targets=ml_targets,
+        phenotype_envelope=envelope,
     )
 
     return {
         "recommendation": {
             "current_settings": rec.current_settings,
             "proposed_settings": rec.proposed_settings,
+            "ml_predicted_settings": rec.ml_predicted_settings,
+            "phenotype_envelope": rec.phenotype_envelope,
             "setting_deltas": rec.setting_deltas,
             "predicted_risk": rec.predicted_risk,
             "urgency_level": rec.urgency_level,
             "clinical_rationale": rec.clinical_rationale,
             "safety_checks": rec.safety_checks,
             "all_safety_passed": rec.all_safety_passed,
-            "requires_clinician_approval": rec.requires_clinician_approval
+            "requires_clinician_approval": rec.requires_clinician_approval,
+            "supervision_mode": rec.supervision_mode,
         }
     }
 
@@ -463,6 +517,7 @@ async def get_benchmark():
     return get_benchmark_data()
 
 class SimulationRunRequest(BaseModel):
+    scenario: str = "acute_lung_injury"
     initial_fio2: float = 0.35
     initial_peep: float = 5.0
     initial_tidal_volume_ml: float = 480.0
@@ -475,7 +530,18 @@ class SimulationRunRequest(BaseModel):
 async def run_simulation(req: SimulationRunRequest):
     """Executes live physiological simulator comparing Fixed vs AI-Adaptive settings."""
     sim = RespiratorySimulator()
-    res = sim.run_comparative_simulation(total_steps=req.total_steps)
+    res = sim.run_comparative_simulation(
+        scenario=req.scenario,
+        total_steps=req.total_steps,
+        compliance_drop_severity=req.compliance_drop_severity,
+        shunt_spike_severity=req.shunt_spike_severity,
+    )
+    res["parameters"] = {
+        "scenario": req.scenario,
+        "compliance_drop_severity": req.compliance_drop_severity,
+        "shunt_spike_severity": req.shunt_spike_severity,
+        "total_steps": req.total_steps,
+    }
     return res
 
 class ClinicianActionLog(BaseModel):
