@@ -168,6 +168,61 @@ class TestTimeToDeteriorationAndControls(unittest.TestCase):
         )
         self.assertIsNotNone(resp_copd.json()["recommendation"]["ml_predicted_settings"])
 
+    def test_disease_classification_sorting_and_specialty_envelopes(self):
+        client = TestClient(app)
+        resp = client.get("/api/patients")
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+
+        self.assertIn("classifications", payload)
+        self.assertIn("grouped_patients", payload)
+        self.assertTrue(payload["ventilated_only"])
+        self.assertGreater(payload["total_count"], 0)
+        for p in payload["patients"]:
+            self.assertTrue(p["is_ventilated"])
+            self.assertGreaterEqual(p["vent_hours"], 1)
+        all_resp = client.get("/api/patients?ventilated_only=false")
+        self.assertEqual(all_resp.status_code, 200)
+        self.assertGreater(all_resp.json()["total_count"], payload["total_count"])
+
+        cats = {c["category"]: c for c in payload["classifications"]}
+        for expected_cat in ("Pulmonology", "Oncology", "Post-Surgery", "Cardiology", "Neurology", "Sepsis"):
+            self.assertIn(expected_cat, cats)
+            self.assertGreater(cats[expected_cat]["count"], 0)
+
+        # Verify every classification group is sorted strictly High -> Low risk
+        for cat, group_rows in payload["grouped_patients"].items():
+            risks = [float(r["max_risk"]) for r in group_rows]
+            self.assertEqual(risks, sorted(risks, reverse=True), f"{cat} not sorted high-to-low")
+
+        # Verify ?category=Oncology returns only Oncology stays sorted High -> Low risk
+        onco_resp = client.get("/api/patients?category=Oncology")
+        self.assertEqual(onco_resp.status_code, 200)
+        onco_patients = onco_resp.json()["patients"]
+        self.assertGreater(len(onco_patients), 0)
+        for row in onco_patients:
+            self.assertIn("Oncology", row["disease_categories"])
+        onco_risks = [float(r["max_risk"]) for r in onco_patients]
+        self.assertEqual(onco_risks, sorted(onco_risks, reverse=True))
+
+        # Verify specialty-distinct physiological envelopes
+        neuro_env = infer_disease_phenotype_envelope({"primary_category": "Neurology"})
+        onco_env = infer_disease_phenotype_envelope({"primary_category": "Oncology"})
+        cardio_env = infer_disease_phenotype_envelope({"primary_category": "Cardiology"})
+        postop_env = infer_disease_phenotype_envelope({"primary_category": "Post-Surgery"})
+        sepsis_env = infer_disease_phenotype_envelope({"primary_category": "Sepsis"})
+
+        self.assertGreater(neuro_env["map_min"], onco_env["map_min"])
+        self.assertLess(onco_env["driving_pressure_limit"], neuro_env["driving_pressure_limit"])
+        self.assertLess(cardio_env["peep_max"], sepsis_env["peep_max"])
+        self.assertLess(postop_env["fio2_warn"], sepsis_env["fio2_warn"])
+
+        html = (PROJECT_ROOT / "src" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        js = (PROJECT_ROOT / "src" / "web" / "static" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn('id="patient-category-filter"', html)
+        self.assertIn("onPatientCategoryChange", js)
+        self.assertIn("sortPatientsHighToLow", js)
+
 
 if __name__ == "__main__":
     unittest.main()

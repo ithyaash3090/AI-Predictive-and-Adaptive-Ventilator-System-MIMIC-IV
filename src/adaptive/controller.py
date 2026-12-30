@@ -280,9 +280,21 @@ class BoundedAdaptiveVentilatorController:
         if phenotype_envelope:
             target_spo2_min = float(phenotype_envelope.get("spo2_min", c.target_spo2_ards_min if is_ards_or_copd else c.target_spo2_min))
             target_spo2_max = float(phenotype_envelope.get("spo2_max", c.target_spo2_ards_max if is_ards_or_copd else c.target_spo2_max))
+            env_peep_min = max(c.min_peep, float(phenotype_envelope.get("peep_min", c.min_peep)))
+            env_peep_max = min(c.max_peep, float(phenotype_envelope.get("peep_max", c.max_peep)))
+            env_vt_min_kg = max(c.min_vt_per_kg, float(phenotype_envelope.get("vt_kg_min", c.min_vt_per_kg)))
+            env_vt_max_kg = min(c.max_vt_per_kg, float(phenotype_envelope.get("vt_kg_max", c.max_vt_per_kg)))
+            env_dp_limit = min(c.max_driving_pressure, float(phenotype_envelope.get("driving_pressure_limit", c.max_driving_pressure)))
+            env_rr_max = min(30, max(20, int(phenotype_envelope.get("rr_max", 28))))
         else:
             target_spo2_min = c.target_spo2_ards_min if is_ards_or_copd else c.target_spo2_min
             target_spo2_max = c.target_spo2_ards_max if is_ards_or_copd else c.target_spo2_max
+            env_peep_min = c.min_peep
+            env_peep_max = c.max_peep
+            env_vt_min_kg = c.min_vt_per_kg
+            env_vt_max_kg = c.max_vt_per_kg
+            env_dp_limit = c.max_driving_pressure
+            env_rr_max = 28
 
         prop_fio2 = float(current_settings.fio2)
         prop_peep = float(current_settings.peep)
@@ -318,9 +330,9 @@ class BoundedAdaptiveVentilatorController:
             prop_fio2 = min(c.max_fio2, prop_fio2 + fio2_step)
             rationale.append(f"Titrating FiO2 +{fio2_step:.2f} (Target: {prop_fio2:.2f}).")
 
-            if (predicted_risk >= 0.40 or current_settings.fio2 >= 0.50) and prop_peep < c.max_peep:
+            if (predicted_risk >= 0.40 or current_settings.fio2 >= 0.50) and prop_peep < env_peep_max:
                 peep_step = min(c.max_peep_step, 2.0)
-                prop_peep = min(c.max_peep, prop_peep + peep_step)
+                prop_peep = min(env_peep_max, prop_peep + peep_step)
                 rationale.append(
                     f"High risk / refractory hypoxemia: Titrating PEEP +{peep_step:.1f} cmH2O "
                     "to recruit atelectatic lung units."
@@ -334,36 +346,36 @@ class BoundedAdaptiveVentilatorController:
             fio2_step = min(c.max_fio2_step, 0.05)
             prop_fio2 = max(c.min_fio2, prop_fio2 - fio2_step)
 
-            if prop_fio2 <= 0.40 and prop_peep > c.min_peep and predicted_risk < 0.30:
+            if prop_fio2 <= 0.40 and prop_peep > env_peep_min and predicted_risk < 0.30:
                 peep_step = min(c.max_peep_step, 1.0)
-                prop_peep = max(c.min_peep, prop_peep - peep_step)
+                prop_peep = max(env_peep_min, prop_peep - peep_step)
                 rationale.append(f"Patient stable: Weaning PEEP -{peep_step:.1f} cmH2O.")
 
         # --- B. LUNG-PROTECTIVE VENTILATION (Driving Pressure & Vt Titration) ---
-        min_vt = c.min_vt_per_kg * pbw_kg
-        max_vt = c.max_vt_per_kg * pbw_kg
+        min_vt = env_vt_min_kg * pbw_kg
+        max_vt = env_vt_max_kg * pbw_kg
 
-        if driving_p > c.max_driving_pressure:
+        if driving_p > env_dp_limit:
             rationale.append(
-                f"Excessive driving pressure ({driving_p:.1f} cmH2O > {c.max_driving_pressure} cmH2O). "
+                f"Excessive driving pressure ({driving_p:.1f} cmH2O > {env_dp_limit} cmH2O). "
                 "High risk of volutrauma/strain."
             )
-            vt_reduction = min(c.max_vt_step_ml, max(25.0, (driving_p - c.max_driving_pressure) * 10.0))
+            vt_reduction = min(c.max_vt_step_ml, max(25.0, (driving_p - env_dp_limit) * 10.0))
             prop_vt = max(min_vt, prop_vt - vt_reduction)
             rationale.append(
                 f"Reducing tidal volume to {prop_vt:.0f} mL ({prop_vt / pbw_kg:.1f} mL/kg PBW) "
                 "to lower transpulmonary driving pressure."
             )
 
-            if ph < 7.35 and prop_rr < 28:
-                prop_rr = min(30, prop_rr + 2)
+            if ph < 7.35 and prop_rr < env_rr_max:
+                prop_rr = min(env_rr_max, prop_rr + 2)
                 rationale.append(
                     f"Compensating minute ventilation: Respiratory rate adjusted to {prop_rr} bpm."
                 )
 
         elif prop_vt > max_vt:
             prop_vt = max_vt
-            rationale.append(f"Capping tidal volume to strict 8.0 mL/kg PBW ({prop_vt:.0f} mL).")
+            rationale.append(f"Capping tidal volume to disease-specific {env_vt_max_kg:.1f} mL/kg PBW ({prop_vt:.0f} mL).")
 
         # --- C. PREDICTIVE DETERIORATION PREEMPTIVE ADJUSTMENT ---
         if predicted_risk >= 0.65 and urgency in ["HIGH", "CRITICAL"]:
@@ -371,15 +383,15 @@ class BoundedAdaptiveVentilatorController:
                 f"AI Model predicts high deterioration risk ({predicted_risk:.1%}) within 4-6h. "
                 "Enforcing preemptive protective lung stability."
             )
-            if prop_peep < 8.0:
-                prop_peep = min(c.max_peep, prop_peep + 2.0)
+            if prop_peep < min(8.0, env_peep_max):
+                prop_peep = min(env_peep_max, prop_peep + 2.0)
                 rationale.append(
                     "Preemptively stabilizing functional residual capacity with PEEP set to 8.0 cmH2O."
                 )
 
         # --- D. APPLY HARD BOUNDS & RATE-OF-CHANGE LIMITS ---
         prop_fio2 = float(np.clip(prop_fio2, c.min_fio2, c.max_fio2))
-        prop_peep = float(np.clip(prop_peep, c.min_peep, c.max_peep))
+        prop_peep = float(np.clip(prop_peep, env_peep_min, env_peep_max))
         prop_vt = float(np.clip(prop_vt, min_vt, max_vt))
         prop_rr = int(np.clip(prop_rr, 10, 32))
 

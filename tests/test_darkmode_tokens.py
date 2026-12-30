@@ -1,10 +1,13 @@
 """
-Unit tests for accessible dark-mode color palette tokens and WCAG AA compliance.
+Unit tests for accessible dashboard color palettes and WCAG AA compliance.
 Verifies Task 2.2 requirements in src/web/static/styles.css.
 """
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -78,25 +81,74 @@ class TestDarkModeTokens(unittest.TestCase):
         self.assertIn("outline", css, "Missing outline styling in styles.css")
 
     def test_wcag_contrast_ratios(self):
-        """Verifies that text-to-background contrast ratios strictly satisfy WCAG 2.1 AA/AAA."""
-        bg_primary = "#0a0e17"
-        text_primary = "#f8fafc"
-        text_secondary = "#94a3b8"
-        text_muted = "#8494ab"
-
-        ratio_primary = calculate_contrast_ratio(text_primary, bg_primary)
-        ratio_secondary = calculate_contrast_ratio(text_secondary, bg_primary)
-        ratio_muted = calculate_contrast_ratio(text_muted, bg_primary)
-
-        self.assertGreaterEqual(ratio_primary, 7.0, f"text-primary contrast {ratio_primary:.2f} is under 7:1")
-        self.assertGreaterEqual(ratio_secondary, 4.5, f"text-secondary contrast {ratio_secondary:.2f} is under 4.5:1")
-        self.assertGreaterEqual(ratio_muted, 4.5, f"text-muted contrast {ratio_muted:.2f} is under 4.5:1")
+        """Check the colors actually shipped for both dashboard themes."""
+        css = STYLES_PATH.read_text(encoding="utf-8")
+        for selector in (":root", ':root[data-theme="light"]'):
+            block = css.split(selector + " {", 1)[1].split("}", 1)[0]
+            colors = dict(re.findall(r"--([\w-]+):\s*(#[\da-fA-F]{6});", block))
+            for surface in ("bg-primary", "bg-card"):
+                for text in ("text-primary", "text-secondary", "text-muted", "accent-cyan"):
+                    with self.subTest(selector=selector, surface=surface, text=text):
+                        ratio = calculate_contrast_ratio(colors[surface], colors[text])
+                        self.assertGreaterEqual(ratio, 7.0 if text == "text-primary" else 4.5)
 
     def test_dashboard_template_integration(self):
         """Verifies that dashboard template contains elements styled with dark mode tokens."""
         html = TEMPLATE_PATH.read_text(encoding="utf-8")
+        self.assertIn('data-theme="dark"', html)
+        actions = html.split('class="station-actions"', 1)[1].split("</div>", 1)[0]
+        self.assertIn('id="btn-theme-toggle"', actions)
+        self.assertIn('aria-label="Switch to light mode"', actions)
+        self.assertIn('id="btn-alert-sound-toggle"', actions)
         self.assertIn("dashboard-container", html, "Missing dashboard-container in dashboard.html")
         self.assertIn("glass-card", html, "Missing glass-card in dashboard.html")
+
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js")
+    def test_theme_toggle_and_restoration(self):
+        """Theme changes redraw charts in place and still work when storage is blocked."""
+        script = r"""
+        const assert = require("node:assert/strict");
+        const fs = require("node:fs");
+        const vm = require("node:vm");
+        const html = fs.readFileSync("src/web/templates/dashboard.html", "utf8");
+        const restore = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+        const dashboard = fs.readFileSync("src/web/static/dashboard.js", "utf8");
+        const root = { dataset: { theme: "dark" }, classList: { add() {}, remove() {} } };
+        const button = {
+          querySelector() { return this; },
+          setAttribute(key, value) { this[key] = value; },
+          addEventListener(event, handle) { this[event] = handle; },
+        };
+        const saved = new Map();
+        const context = vm.createContext({
+          document: { documentElement: root, getElementById: () => button, addEventListener() {} },
+          localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) },
+        });
+        vm.runInContext(restore, context);
+        vm.runInContext(dashboard, context);
+        const store = vm.runInContext("dashboardState", context);
+        const updates = [];
+        const chart = { update(mode) { updates.push(mode); } };
+        store.setState({ charts: { timeseriesChart: chart }, alertSoundEnabled: true });
+        context.initThemeToggle();
+        assert.equal(button["aria-label"], "Switch to light mode");
+        button.click();
+        assert.equal(root.dataset.theme, "light");
+        assert.equal(button["aria-label"], "Switch to dark mode");
+        assert.equal(store.getState().alertSoundEnabled, true);
+        assert.equal(store.getState().charts.timeseriesChart, chart);
+        assert.deepEqual(updates, ["none"]);
+
+        root.dataset.theme = "dark";
+        vm.runInContext(restore, context);
+        assert.equal(root.dataset.theme, "light");
+        context.localStorage = undefined;
+        button.click();
+        assert.equal(root.dataset.theme, "dark");
+        vm.runInContext(restore, context);
+        assert.equal(root.dataset.theme, "dark");
+        """
+        subprocess.run(["node", "-e", script], cwd=PROJECT_ROOT, check=True)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ class TestModelSelectorStyles(unittest.TestCase):
     """Validates comparative model selector dropdown HTML, CSS tokens, and accessibility."""
 
     def test_html_model_selector_presence_and_options(self):
-        """Verifies accessible label, select dropdown, model options, and preserved nav tabs."""
+        """Verifies the model selector and the order of its neighboring tabs and panes."""
         html = HTML_PATH.read_text(encoding="utf-8")
 
         self.assertIn('class="model-selector-group"', html)
@@ -26,14 +26,9 @@ class TestModelSelectorStyles(unittest.TestCase):
             self.assertIn(f'value="{model_name}"', html)
             self.assertIn(f">{model_name}<", html)
 
-        for tab_id in (
-            "tab-btn-monitor",
-            "tab-btn-benchmark",
-            "tab-btn-simulator",
-            "tab-btn-safety",
-            "tab-btn-screening",
-        ):
-            self.assertIn(f'id="{tab_id}"', html)
+        expected = ["monitor", "simulator", "safety", "benchmark"]
+        self.assertEqual(re.findall(r'id="tab-btn-([^"]+)"', html), expected)
+        self.assertEqual(re.findall(r'id="pane-([^"]+)"', html), expected)
 
     def test_css_rules_tokens_and_brace_parity(self):
         """Verifies matte clinical CSS rules, tokens, responsive alignment, and brace parity."""

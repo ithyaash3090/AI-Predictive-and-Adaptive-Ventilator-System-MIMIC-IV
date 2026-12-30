@@ -6,9 +6,9 @@
 const INITIAL_DASHBOARD_STATE = {
   currentStayId: null,
   currentPatientData: null,
-  requestedDiagnosisSubjectId: null,
-  diagnosisLoading: false,
-  diagnosisReport: null,
+  allPatients: [],
+  patientClassifications: [],
+  selectedCategory: "ALL",
   activeTab: "monitor",
   selectedModelKey: "xgboost",
   supervisionMode: "SUPERVISED",
@@ -115,21 +115,52 @@ const dashboardState = createTelemetryStore(INITIAL_DASHBOARD_STATE);
 // Initialize on page load
 if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", () => {
+    initThemeToggle();
     initLiveClock();
     loadPatients();
-    loadDiagnosisSubjects();
     loadBenchmarks();
     loadSimulation();
     connectTelemetryWebSocket();
   });
 }
 
+function initThemeToggle() {
+  const button = document.getElementById("btn-theme-toggle");
+  const root = document.documentElement;
+
+  function updateLabel() {
+    const action = root.dataset.theme === "light" ? "Dark mode" : "Light mode";
+    button.querySelector("span").textContent = action;
+    button.title = "Switch to " + action.toLowerCase();
+    button.setAttribute("aria-label", button.title);
+  }
+
+  updateLabel();
+  button.addEventListener("click", () => {
+    // Apply foreground and surface colors together before re-enabling hover transitions.
+    root.classList.add("switching-theme");
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    updateLabel();
+    void root.offsetWidth;
+    root.classList.remove("switching-theme");
+    try {
+      localStorage.setItem("icu-monitor-theme", root.dataset.theme);
+    } catch { /* Keep the selection for this page when storage is disabled. */ }
+
+    // Repaint existing canvases without resetting playback or hidden series.
+    Object.values(dashboardState.getState().charts).forEach(chart => {
+      if (chart) chart.update("none");
+    });
+  });
+}
+
 function initLiveClock() {
   const clockEl = document.getElementById("live-clock");
-  setInterval(() => {
-    const now = new Date();
-    clockEl.innerText = now.toISOString().replace("T", " ").substring(0, 19) + " UTC";
-  }, 1000);
+  const renderClock = () => {
+    clockEl.innerText = new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC";
+  };
+  renderClock();
+  setInterval(renderClock, 1000);
 }
 
 function switchTab(tabId) {
@@ -141,6 +172,7 @@ function switchTab(tabId) {
   const targetBtn = document.getElementById(`tab-btn-${tabId}`);
   if (targetPane) targetPane.classList.add("active");
   if (targetBtn) targetBtn.classList.add("active");
+  if (targetPane) window.scrollTo(0, 0);
 }
 
 const TOAST_COOLDOWN_MS = 15000;
@@ -257,8 +289,6 @@ const REST_ENDPOINTS = Object.freeze({
   benchmark: "/api/benchmark",
   actionLog: "/api/action/log",
   simulationRun: "/api/simulation/run",
-  diagnosisPatients: "/api/diagnosis-patients",
-  patientDiagnosis: (subjectId) => `/api/patient-diagnosis/${encodeURIComponent(String(subjectId))}`,
 });
 
 async function fetchJsonWithTimeout(url, options = {}) {
@@ -345,30 +375,204 @@ async function postSimulationRun(payload) {
 // -------------------------------------------------------------
 // MODULE 1: Patient Data Loading & Telemetry Rendering
 // -------------------------------------------------------------
+function sortPatientsHighToLow(patients) {
+  return [...(patients || [])].sort((a, b) => {
+    const riskDiff = Number(b.max_risk || 0) - Number(a.max_risk || 0);
+    if (Math.abs(riskDiff) > 1e-6) return riskDiff;
+    const detDiff = Number(Boolean(b.experienced_deterioration)) - Number(Boolean(a.experienced_deterioration));
+    if (detDiff !== 0) return detDiff;
+    return Number(b.current_risk || 0) - Number(a.current_risk || 0);
+  });
+}
+
+function formatPatientOptionText(p) {
+  const pct = (Number(p.max_risk || 0) * 100).toFixed(0);
+  const ventTag = p.vent_hours ? `, ${p.vent_hours}h Vent` : "";
+  return `${pct}% | Subj #${p.subject_id} | Stay #${p.stay_id} (${p.age}${p.gender}${ventTag}) - ${p.primary_diagnoses}`;
+}
+
+// Show a compact ID and duration in the field, keeping each option's full
+// patient details available in the browser's native menu.
+function renderStaySummary(stayId) {
+  const summary = document.getElementById("stay-summary");
+  if (!summary) return;
+  const stay = (dashboardState.getState().allPatients || []).find(p => String(p.stay_id) === String(stayId));
+  if (!stay) {
+    summary.textContent = "";
+    return;
+  }
+  const peak = (Number(stay.max_risk || 0) * 100).toFixed(0);
+  const duration = stay.vent_hours ? ` · ${stay.vent_hours}h` : "";
+  summary.textContent = `${stay.stay_id}${duration} · Peak risk ${peak}%`;
+}
+
+function renderPatientSelectOptions(patients, category = "ALL", autoSelectFirst = false) {
+  const select = document.getElementById("patient-select");
+  if (!select) return;
+  const previousStayId = select.value;
+  select.innerHTML = "";
+  renderStaySummary(null);
+
+  const diagnosisGroup = category?.startsWith("diagnosis:") ? category.slice("diagnosis:".length) : null;
+  let list = Array.isArray(patients) ? patients : [];
+  if (diagnosisGroup !== null) {
+    list = list.filter(patient => patient.diagnosis_groups?.includes(diagnosisGroup));
+  }
+  if (list.length === 0) {
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.innerText = "No ventilated ICU stays matched this classification";
+    select.appendChild(emptyOpt);
+    return;
+  }
+
+  if (!category || category === "ALL") {
+    const groupMap = new Map();
+    list.forEach(p => {
+      const cat = p.primary_category || "General ICU";
+      if (!groupMap.has(cat)) groupMap.set(cat, []);
+      groupMap.get(cat).push(p);
+    });
+
+    const preferredOrder = [
+      "Pulmonology",
+      "Oncology",
+      "Post-Surgery",
+      "Cardiology",
+      "Neurology",
+      "Sepsis",
+      "Renal / Metabolic",
+      "GI / Hepatic",
+      "General ICU",
+    ];
+    const orderedGroups = [
+      ...preferredOrder.filter(c => groupMap.has(c)),
+      ...Array.from(groupMap.keys()).filter(c => !preferredOrder.includes(c)),
+    ];
+
+    orderedGroups.forEach(cat => {
+      const sortedGroup = sortPatientsHighToLow(groupMap.get(cat));
+      const grp = document.createElement("optgroup");
+      grp.label = `${cat} (${sortedGroup.length} stays | high to low risk)`;
+      sortedGroup.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.stay_id;
+        opt.innerText = formatPatientOptionText(p);
+        grp.appendChild(opt);
+      });
+      select.appendChild(grp);
+    });
+  } else if (diagnosisGroup !== null) {
+    sortPatientsHighToLow(list).forEach(patient => {
+      const option = document.createElement("option");
+      option.value = patient.stay_id;
+      option.innerText = formatPatientOptionText(patient);
+      select.appendChild(option);
+    });
+  } else {
+    const primaryMatches = sortPatientsHighToLow(
+      list.filter(p => p.primary_category === category)
+    );
+    const secondaryMatches = sortPatientsHighToLow(
+      list.filter(p =>
+        p.primary_category !== category &&
+        (Array.isArray(p.disease_categories) ? p.disease_categories.includes(category) : false)
+      )
+    );
+
+    if (primaryMatches.length > 0) {
+      const primGrp = document.createElement("optgroup");
+      primGrp.label = `${category} - Primary Admission (${primaryMatches.length} stays | high to low risk)`;
+      primaryMatches.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.stay_id;
+        opt.innerText = formatPatientOptionText(p);
+        primGrp.appendChild(opt);
+      });
+      select.appendChild(primGrp);
+    }
+
+    if (secondaryMatches.length > 0) {
+      const secGrp = document.createElement("optgroup");
+      secGrp.label = `${category} - Comorbidity (${secondaryMatches.length} stays | high to low risk)`;
+      secondaryMatches.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.stay_id;
+        opt.innerText = formatPatientOptionText(p);
+        secGrp.appendChild(opt);
+      });
+      select.appendChild(secGrp);
+    }
+  }
+
+  const allOptions = Array.from(select.querySelectorAll("option")).filter(o => o.value);
+  if (allOptions.length > 0) {
+    const hasPrev = !autoSelectFirst && allOptions.some(o => String(o.value) === String(previousStayId));
+    select.value = hasPrev ? previousStayId : allOptions[0].value;
+    if (autoSelectFirst || !hasPrev) {
+      onPatientChange(select.value);
+    } else {
+      renderStaySummary(select.value);
+    }
+  }
+}
+
+function onPatientCategoryChange(category) {
+  const chosen = category || "ALL";
+  dashboardState.setState({ selectedCategory: chosen });
+  const allPatients = dashboardState.getState().allPatients || [];
+  renderPatientSelectOptions(allPatients, chosen, true);
+}
+
 async function loadPatients() {
   try {
     const data = await fetchPatientsList();
-    const select = document.getElementById("patient-select");
-    select.innerHTML = "";
+    const allPatients = data.patients || [];
+    const classifications = data.classifications || [];
 
-    (data.patients || []).forEach(p => {
-      const opt = document.createElement("option");
-      opt.value = p.stay_id;
-      const statusIcon = p.experienced_deterioration ? "[HIGH RISK]" : "[STABLE]";
-      opt.innerText = `${statusIcon} Stay #${p.stay_id} | Subj #${p.subject_id} (${p.age}y, ${p.gender}) - ${p.primary_diagnoses} [Peak Risk: ${(p.max_risk * 100).toFixed(0)}%]`;
-      select.appendChild(opt);
+    dashboardState.setState({
+      allPatients,
+      patientClassifications: classifications,
     });
 
-    if (data.patients && data.patients.length > 0) {
-      select.value = data.patients[0].stay_id;
-      onPatientChange(data.patients[0].stay_id);
+    const catSelect = document.getElementById("patient-category-filter");
+    if (catSelect) {
+      catSelect.innerHTML = "";
+      const allOpt = document.createElement("option");
+      allOpt.value = "ALL";
+      allOpt.innerText = `All groups · ${allPatients.length} stays`;
+      catSelect.appendChild(allOpt);
+
+      const specialties = document.createElement("optgroup");
+      specialties.label = "ICU specialties";
+      const diagnoses = document.createElement("optgroup");
+      diagnoses.label = "Recorded diagnoses";
+      classifications.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.category;
+        if (c.category.startsWith("diagnosis:")) {
+          opt.innerText = `${c.label} (${c.count} stays)`;
+          diagnoses.appendChild(opt);
+        } else {
+          opt.innerText = `${c.category} (${c.count} stays)`;
+          specialties.appendChild(opt);
+        }
+      });
+      if (specialties.childElementCount) catSelect.appendChild(specialties);
+      if (diagnoses.childElementCount) catSelect.appendChild(diagnoses);
+      catSelect.value = dashboardState.getState().selectedCategory || "ALL";
     }
+
+    renderPatientSelectOptions(allPatients, dashboardState.getState().selectedCategory || "ALL", true);
   } catch (err) {
     console.error("Error loading patients:", err);
   }
 }
 
 async function onPatientChange(stayId) {
+  renderStaySummary(stayId);
+  const diagnoses = document.getElementById("admission-diagnoses");
+  if (diagnoses) diagnoses.hidden = true;
   if (!stayId) {
     dashboardState.resetPatientState();
     return;
@@ -404,52 +608,132 @@ async function onPatientChange(stayId) {
 }
 
 function renderPatientDemographics(demo) {
-  document.getElementById("badge-patient-id").innerText = `Subject ID: ${demo.subject_id}`;
-  document.getElementById("badge-age-gender").innerText = `${demo.age} Yrs | ${demo.gender === 'M' ? 'Male' : 'Female'}`;
-  document.getElementById("badge-pbw").innerText = `PBW: ${demo.pbw_kg.toFixed(1)} kg`;
+  document.getElementById("badge-patient-id").innerText = `Subject ${demo.subject_id}`;
+  document.getElementById("badge-age-gender").innerText = `${demo.age} yrs · ${demo.gender === 'M' ? 'Male' : 'Female'}`;
+  document.getElementById("badge-pbw").innerText = `PBW ${demo.pbw_kg.toFixed(1)} kg`;
+
+  const stayChip = document.getElementById("badge-admission-stay");
+  if (stayChip) {
+    const spec = demo.primary_category || "ICU";
+    const unit = demo.careunit ? ` · ${demo.careunit}` : "";
+    stayChip.innerText = `${spec}${unit}`;
+  }
 
   const diags = [];
   if (demo.has_ards) diags.push("ARDS");
-  if (demo.has_respiratory_failure) diags.push("Resp Failure");
+  if (demo.has_respiratory_failure) diags.push("Respiratory failure");
   if (demo.has_pneumonia) diags.push("Pneumonia");
   if (demo.has_copd) diags.push("COPD");
   if (demo.has_sepsis) diags.push("Sepsis");
+  if (diags.length === 0 && demo.primary_icd_title) {
+    diags.push(String(demo.primary_icd_title).slice(0, 44));
+  }
 
   document.getElementById("badge-diagnoses").innerText = diags.length > 0 ? diags.join(", ") : "ICU Admission";
+  const details = document.getElementById("admission-diagnoses");
+  const list = document.getElementById("admission-diagnoses-list");
+  const label = document.getElementById("admission-diagnoses-label");
+  if (details && list && label) {
+    const diagnoses = Array.isArray(demo.diagnoses) ? demo.diagnoses : [];
+    const items = diagnoses.map(diagnosis => {
+      const item = document.createElement("li");
+      const code = `ICD-${diagnosis.icd_version}-CM ${diagnosis.icd_code}`;
+      item.textContent = diagnosis.title ? `${diagnosis.title} · ${code}` : code;
+      return item;
+    });
+    list.replaceChildren(...items);
+    if (items.length === 0) {
+      const item = document.createElement("li");
+      item.textContent = "Admission diagnosis records are unavailable.";
+      list.appendChild(item);
+    }
+    label.textContent = items.length
+      ? `Recorded admission diagnoses (${items.length})`
+      : "Admission diagnoses unavailable";
+    details.open = false;
+    details.hidden = false;
+  }
 }
 
-function getPatientPhenotypeEnvelope(demo) {
-  const d = demo || {};
-  if (d.has_ards) {
-    return {
-      label: "ARDS Target",
-      spo2Min: 88, spo2Max: 92,
-      fio2Warn: 0.60, peepMin: 8, peepMax: 20,
-      vtKgMin: 4.0, vtKgMax: 6.5, dpLimit: 14.0, rrMin: 14, rrMax: 26, roxSafe: 4.88
-    };
-  }
-  if (d.has_copd) {
-    return {
-      label: "COPD Target",
-      spo2Min: 88, spo2Max: 92,
-      fio2Warn: 0.50, peepMin: 5, peepMax: 12,
-      vtKgMin: 5.0, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 10, rrMax: 20, roxSafe: 4.88
-    };
-  }
-  if (d.has_pneumonia || d.has_respiratory_failure) {
-    return {
-      label: "Resp Failure Target",
-      spo2Min: 90, spo2Max: 95,
-      fio2Warn: 0.55, peepMin: 5, peepMax: 16,
-      vtKgMin: 4.5, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 12, rrMax: 24, roxSafe: 4.88
-    };
-  }
-  return {
+const SPECIALTY_ENVELOPE_PRESETS = {
+  ARDS: {
+    label: "ARDS Target",
+    spo2Min: 88, spo2Max: 92,
+    fio2Warn: 0.60, peepMin: 8, peepMax: 20,
+    vtKgMin: 4.0, vtKgMax: 6.5, dpLimit: 14.0, rrMin: 14, rrMax: 26, roxSafe: 4.88, mapMin: 65
+  },
+  COPD: {
+    label: "COPD Target",
+    spo2Min: 88, spo2Max: 92,
+    fio2Warn: 0.50, peepMin: 5, peepMax: 12,
+    vtKgMin: 5.0, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 10, rrMax: 20, roxSafe: 4.88, mapMin: 65
+  },
+  Neurology: {
+    label: "Neuro Target",
+    spo2Min: 94, spo2Max: 98,
+    fio2Warn: 0.50, peepMin: 5, peepMax: 10,
+    vtKgMin: 6.0, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88, mapMin: 75
+  },
+  Oncology: {
+    label: "Onco Thoracic Target",
+    spo2Min: 90, spo2Max: 95,
+    fio2Warn: 0.55, peepMin: 5, peepMax: 14,
+    vtKgMin: 4.5, vtKgMax: 6.5, dpLimit: 13.0, rrMin: 12, rrMax: 24, roxSafe: 4.88, mapMin: 65
+  },
+  Cardiology: {
+    label: "Cardiac Target",
+    spo2Min: 92, spo2Max: 96,
+    fio2Warn: 0.55, peepMin: 5, peepMax: 10,
+    vtKgMin: 5.5, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88, mapMin: 70
+  },
+  "Post-Surgery": {
+    label: "Post-Op Target",
+    spo2Min: 92, spo2Max: 96,
+    fio2Warn: 0.45, peepMin: 5, peepMax: 10,
+    vtKgMin: 6.0, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 10, rrMax: 20, roxSafe: 4.88, mapMin: 68
+  },
+  Sepsis: {
+    label: "Sepsis Target",
+    spo2Min: 90, spo2Max: 95,
+    fio2Warn: 0.55, peepMin: 6, peepMax: 15,
+    vtKgMin: 5.0, vtKgMax: 7.0, dpLimit: 14.0, rrMin: 14, rrMax: 28, roxSafe: 4.88, mapMin: 68
+  },
+  "Renal / Metabolic": {
+    label: "Renal / Acid-Base Target",
+    spo2Min: 92, spo2Max: 96,
+    fio2Warn: 0.50, peepMin: 5, peepMax: 12,
+    vtKgMin: 5.5, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 14, rrMax: 28, roxSafe: 4.88, mapMin: 65
+  },
+  "GI / Hepatic": {
+    label: "GI / Hepatic Target",
+    spo2Min: 92, spo2Max: 96,
+    fio2Warn: 0.50, peepMin: 5, peepMax: 12,
+    vtKgMin: 5.5, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88, mapMin: 65
+  },
+  Pulmonology: {
+    label: "Pulmonary Target",
+    spo2Min: 90, spo2Max: 95,
+    fio2Warn: 0.55, peepMin: 5, peepMax: 16,
+    vtKgMin: 4.5, vtKgMax: 7.5, dpLimit: 14.0, rrMin: 12, rrMax: 24, roxSafe: 4.88, mapMin: 65
+  },
+  Standard: {
     label: "Standard Target",
     spo2Min: 92, spo2Max: 96,
     fio2Warn: 0.50, peepMin: 5, peepMax: 14,
-    vtKgMin: 5.0, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88
-  };
+    vtKgMin: 5.0, vtKgMax: 8.0, dpLimit: 14.0, rrMin: 12, rrMax: 22, roxSafe: 4.88, mapMin: 65
+  },
+};
+
+function getPatientPhenotypeEnvelope(demo) {
+  const d = demo || {};
+  if (d.has_ards) return SPECIALTY_ENVELOPE_PRESETS.ARDS;
+  if (d.has_copd) return SPECIALTY_ENVELOPE_PRESETS.COPD;
+  if (d.primary_category && SPECIALTY_ENVELOPE_PRESETS[d.primary_category]) {
+    return SPECIALTY_ENVELOPE_PRESETS[d.primary_category];
+  }
+  if (d.has_pneumonia || d.has_respiratory_failure) return SPECIALTY_ENVELOPE_PRESETS.Pulmonology;
+  if (d.has_sepsis) return SPECIALTY_ENVELOPE_PRESETS.Sepsis;
+  return SPECIALTY_ENVELOPE_PRESETS.Standard;
 }
 
 function setTileBadgeState(cardId, badgeId, state, badgeText) {
@@ -556,27 +840,33 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
 
   document.getElementById("val-spo2").innerHTML = `${spo2Num.toFixed(1)} <span class="tile-unit">%</span>`;
   document.getElementById("val-fio2").innerHTML = `${fio2Num.toFixed(2)} <span class="tile-unit"></span>`;
-  document.getElementById("val-peep").innerHTML = `${peepNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`;
+  document.getElementById("val-peep").innerHTML = `${peepNum.toFixed(1)} <span class="tile-unit">cmH₂O</span>`;
 
   const dpEl = document.getElementById("val-dp");
-  dpEl.innerHTML = `${dpNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`;
+  dpEl.innerHTML = `${dpNum.toFixed(1)} <span class="tile-unit">cmH₂O</span>`;
   dpEl.style.color = dpNum > env.dpLimit ? "var(--accent-crimson)" : "var(--accent-emerald)";
 
   document.getElementById("val-vt").innerHTML = `${vtNum} <span class="tile-unit">mL</span>`;
-  document.getElementById("val-vt-kg").innerText = `${vtPerKg.toFixed(1)} mL/kg PBW`;
+  document.getElementById("val-vt-kg").innerText = `${vtPerKg.toFixed(1)} mL/kg (Target ${env.vtKgMin.toFixed(1)}-${env.vtKgMax.toFixed(1)})`;
   document.getElementById("val-rr").innerHTML = `${rrNum} <span class="tile-unit">bpm</span>`;
   document.getElementById("val-rox").innerHTML = `${roxNum.toFixed(1)} <span class="tile-unit"></span>`;
   document.getElementById("val-map").innerHTML = `${mapNum} <span class="tile-unit">mmHg</span>`;
 
   // Update disease-specific target labels on tiles
   const tSpo2 = document.getElementById("target-spo2");
-  if (tSpo2) tSpo2.innerText = `${env.label}: ${env.spo2Min}-${env.spo2Max}%`;
+  if (tSpo2) tSpo2.innerText = `${env.label}: ${env.spo2Min}–${env.spo2Max}%`;
   const tFio2 = document.getElementById("target-fio2");
-  if (tFio2) tFio2.innerText = `${env.label}: <= ${env.fio2Warn.toFixed(2)}`;
+  if (tFio2) tFio2.innerText = `${env.label}: ≤ ${env.fio2Warn.toFixed(2)}`;
   const tPeep = document.getElementById("target-peep");
-  if (tPeep) tPeep.innerText = `${env.label}: ${env.peepMin}-${env.peepMax} cmH2O`;
+  if (tPeep) tPeep.innerText = `${env.label}: ${env.peepMin}–${env.peepMax} cmH₂O`;
   const tDp = document.getElementById("target-dp");
-  if (tDp) tDp.innerText = `Limit: <= ${env.dpLimit.toFixed(1)} cmH2O`;
+  if (tDp) tDp.innerText = `Limit: ≤ ${env.dpLimit.toFixed(1)} cmH₂O`;
+  const tRr = document.getElementById("target-rr");
+  if (tRr) tRr.innerText = `${env.label}: ${env.rrMin}–${env.rrMax} bpm`;
+  const tRox = document.getElementById("target-rox");
+  if (tRox) tRox.innerText = `Safe: > ${env.roxSafe.toFixed(2)}`;
+  const tMap = document.getElementById("target-map");
+  if (tMap) tMap.innerText = `${env.label}: ≥ ${env.mapMin} mmHg`;
 
   // Dynamically evaluate every tile badge & border against patient phenotype envelope
   setTileBadgeState(
@@ -591,8 +881,8 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
   );
   setTileBadgeState(
     "card-peep", "badge-status-peep",
-    (peepNum > 18 || peepNum < env.peepMin) ? "warning" : "normal",
-    peepNum < env.peepMin ? "BELOW TARGET" : "BOUNDED"
+    (peepNum > env.peepMax || peepNum < env.peepMin) ? "warning" : "normal",
+    peepNum < env.peepMin ? "BELOW TARGET" : peepNum > env.peepMax ? "ABOVE TARGET" : "BOUNDED"
   );
   setTileBadgeState(
     "card-dp", "badge-status-dp",
@@ -606,8 +896,8 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
   );
   setTileBadgeState(
     "card-rr", "badge-status-rr",
-    rrNum >= 30 ? "critical" : rrNum > env.rrMax ? "warning" : "normal",
-    rrNum >= 30 ? "TACHYPNEA" : rrNum > env.rrMax ? "ELEVATED" : "NORMAL"
+    rrNum >= 30 ? "critical" : (rrNum > env.rrMax || rrNum < env.rrMin) ? "warning" : "normal",
+    rrNum >= 30 ? "TACHYPNEA" : rrNum > env.rrMax ? "ELEVATED" : rrNum < env.rrMin ? "LOW RR" : "NORMAL"
   );
   setTileBadgeState(
     "card-rox", "badge-status-rox",
@@ -616,8 +906,8 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
   );
   setTileBadgeState(
     "card-map", "badge-status-map",
-    mapNum < 60 ? "critical" : mapNum < 65 ? "warning" : "normal",
-    mapNum < 65 ? "HYPOTENSIVE" : "ADEQUATE"
+    mapNum < (env.mapMin - 5) ? "critical" : mapNum < env.mapMin ? "warning" : "normal",
+    mapNum < env.mapMin ? "HYPOTENSIVE" : "ADEQUATE"
   );
 
   // 2. Evaluate Telemetry Threshold Warnings
@@ -642,7 +932,7 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
     if (countdownEl && Number.isFinite(predHrs)) {
       const onsetHr = Math.round(currHr + predHrs);
       countdownEl.innerText = predHrs < 11.5
-        ? `~${predHrs.toFixed(1)}h (ICU Hr ${onsetHr})`
+        ? `~${predHrs.toFixed(1)} h (ICU hr ${onsetHr})`
         : "Low Imminent Risk (>12h)";
     }
   }
@@ -661,6 +951,9 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
   // 5. Longitudinal Timeseries Chart (rebuild on patient switch or first render)
   if (explicitStepIndex === null || !dashboardState.getState().charts.timeseriesChart) {
     renderChart(ts);
+  } else {
+    // Redraw the hour guide without rebuilding the datasets during playback.
+    dashboardState.getState().charts.timeseriesChart.draw();
   }
 
   // 6. Query ML-Personalized + ARDSNet-Bounded Adaptive Recommendation
@@ -683,6 +976,8 @@ function renderLongitudinalTelemetry(ts, explicitStepIndex = null) {
     has_pneumonia: Boolean(demo.has_pneumonia),
     has_sepsis: Boolean(demo.has_sepsis),
     has_respiratory_failure: Boolean(demo.has_respiratory_failure),
+    primary_category: demo.primary_category || null,
+    disease_categories: Array.isArray(demo.disease_categories) ? demo.disease_categories : [],
     supervision_mode: activeSupervisionMode
   });
 }
@@ -724,7 +1019,7 @@ function getRiskGaugeTier(clampedRisk) {
   if (safeRisk < 0.50) {
     return {
       label: "GUARDED",
-      color: "#3b82f6",
+      color: "var(--status-supervised)",
       badgeClass: "badge badge-supervised",
     };
   }
@@ -807,7 +1102,7 @@ function renderRiskDrivers(step) {
 
   const rankedDrivers = [
     {
-      name: "SpO2 / FiO2 Ratio",
+      name: "SpO₂ / FiO₂ ratio",
       val: `${Math.round(sf)} mmHg eq.`,
       pct: Math.round(Math.min(98, Math.max(12, ((350 - sf) / 230) * 100))),
       tier: sf < 200 ? "critical" : sf < 260 ? "warning" : "normal",
@@ -815,15 +1110,15 @@ function renderRiskDrivers(step) {
       elevating: sf < 235,
     },
     {
-      name: "Driving Pressure (DeltaP)",
-      val: `${dp.toFixed(1)} cmH2O`,
+      name: "Driving pressure",
+      val: `${dp.toFixed(1)} cmH₂O`,
       pct: Math.round(Math.min(96, Math.max(15, (dp / 22) * 100))),
       tier: dp > 16 ? "critical" : dp > 14 ? "warning" : "normal",
       dir: dp > 14 ? "ELEVATED STRAIN" : "SAFE LUNG STRAIN",
       elevating: dp > 14,
     },
     {
-      name: "ROX Index",
+      name: "ROX index",
       val: `${rox.toFixed(2)}`,
       pct: Math.round(Math.min(95, Math.max(15, ((18 - rox) / 14) * 100))),
       tier: rox < 4.88 ? "critical" : rox < 8.0 ? "warning" : "normal",
@@ -834,7 +1129,7 @@ function renderRiskDrivers(step) {
 
   if (fio2 >= 0.50) {
     rankedDrivers.push({
-      name: "Elevated FiO2 Support",
+      name: "Elevated FiO₂",
       val: `${(fio2 * 100).toFixed(0)}%`,
       pct: Math.round(Math.min(95, fio2 * 100)),
       tier: fio2 >= 0.70 ? "critical" : "warning",
@@ -844,7 +1139,7 @@ function renderRiskDrivers(step) {
   }
   if (lactate != null && lactate > 2.0) {
     rankedDrivers.push({
-      name: "Arterial Lactate",
+      name: "Arterial lactate",
       val: `${lactate.toFixed(1)} mmol/L`,
       pct: Math.round(Math.min(95, (lactate / 10.0) * 100)),
       tier: lactate >= 4.0 ? "critical" : "warning",
@@ -889,6 +1184,31 @@ function mapFiniteSeriesValue(value, scale = 1.0) {
   return Number((numeric * scale).toFixed(2));
 }
 
+// Chart.js resolves these scriptable colors on each update, including theme changes.
+function plotColor(dark, light) {
+  return () => document.documentElement.dataset.theme === "light" ? light : dark;
+}
+
+const plotColors = {
+  teal: plotColor("#67e2ce", "#007466"),
+  blue: plotColor("#83baff", "#215fa7"),
+  purple: plotColor("#c0a4fb", "#7445ae"),
+  orange: plotColor("#ffa378", "#ae481c"),
+  label: plotColor("#bdcbd0", "#314b58"),
+  tick: plotColor("#9baeb7", "#526773"),
+  guide: plotColor("#dce9ed", "#435e69"),
+  surface: plotColor("#131a1e", "#ffffff"),
+  cyan: plotColor("#38bdf8", "#006d9f"),
+  violet: plotColor("#a78bfa", "#653fbb"),
+  slate: plotColor("#94a3b8", "#536475"),
+  green: plotColor("#10b981", "#00734c"),
+  red: plotColor("#ef4444", "#ba243b"),
+  amber: plotColor("#fb923c", "#995100"),
+  mint: plotColor("#34d399", "#00806c"),
+  coral: plotColor("#f87171", "#be3047"),
+  grid: plotColor("rgba(170,190,200,0.10)", "#dde5e8"),
+};
+
 /**
  * Builds the dual-axis Chart.js configuration for longitudinal multi-parameter
  * vitals rendering (SpO2, FiO2, PEEP, and Driving Pressure).
@@ -909,7 +1229,7 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "SpO2 (%)",
           data: spo2Data,
-          borderColor: "#38bdf8",
+          borderColor: plotColors.teal,
           backgroundColor: "rgba(56, 189, 248, 0.08)",
           borderWidth: 2,
           pointRadius: 0,
@@ -921,7 +1241,7 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "FiO2 (%)",
           data: fio2Percent,
-          borderColor: "#60a5fa",
+          borderColor: plotColors.blue,
           borderWidth: 1.75,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -933,7 +1253,7 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "PEEP (cmH2O)",
           data: peepData,
-          borderColor: "#a78bfa",
+          borderColor: plotColors.purple,
           borderWidth: 2,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -944,7 +1264,7 @@ function buildTimeseriesChartConfig(timeseries) {
         {
           label: "Driving Pressure (cmH2O)",
           data: dpData,
-          borderColor: "#f87171",
+          borderColor: plotColors.orange,
           borderWidth: 2,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -957,43 +1277,45 @@ function buildTimeseriesChartConfig(timeseries) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: false,
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: {
+          align: "start",
           labels: {
-            color: "#94a3b8",
-            font: { size: 11 },
+            color: plotColors.label,
+            font: { size: 11, family: "Inter, Segoe UI, sans-serif" },
             usePointStyle: true,
             pointStyle: "line",
             boxWidth: 22,
-            padding: 16
+            padding: 14
           }
         },
         tooltip: { mode: "index", intersect: false }
       },
       scales: {
         x: {
-          ticks: { color: "#8494ab", maxTicksLimit: 9, maxRotation: 0 },
+          ticks: { color: plotColors.tick, maxTicksLimit: 9, maxRotation: 0 },
           grid: { display: false },
-          border: { color: "rgba(255,255,255,0.08)" }
+          border: { color: plotColors.grid }
         },
         y: {
           position: "left",
           min: 20,
           max: 100,
-          ticks: { color: "#38bdf8", stepSize: 20 },
-          grid: { color: "rgba(255,255,255,0.05)" },
+          ticks: { color: plotColors.teal, stepSize: 20 },
+          grid: { color: plotColors.grid },
           border: { display: false },
-          title: { display: true, text: "Oxygenation (%)", color: "#38bdf8" }
+          title: { display: true, text: "Oxygenation (%)", color: plotColors.teal }
         },
         y1: {
           position: "right",
           min: 0,
           max: 30,
-          ticks: { color: "#f87171", stepSize: 5 },
+          ticks: { color: plotColors.orange, stepSize: 5 },
           grid: { drawOnChartArea: false },
           border: { display: false },
-          title: { display: true, text: "Pressures (cmH2O)", color: "#f87171" }
+          title: { display: true, text: "Pressures (cmH2O)", color: plotColors.orange }
         }
       }
     }
@@ -1010,7 +1332,7 @@ function renderChart(timeseries) {
     const firstHr = timeseries[0] && timeseries[0].hour_from_intime != null ? timeseries[0].hour_from_intime : 0;
     const lastRow = timeseries[timeseries.length - 1];
     const lastHr = lastRow && lastRow.hour_from_intime != null ? lastRow.hour_from_intime : timeseries.length - 1;
-    durationTagEl.innerText = `Showing Hr ${firstHr} to Hr ${lastHr} (${timeseries.length}h)`;
+    durationTagEl.innerText = `ICU hours ${firstHr}–${lastHr} · ${timeseries.length} observations`;
   }
 
   const existingTimeseriesChart = dashboardState.getState().charts.timeseriesChart;
@@ -1019,6 +1341,38 @@ function renderChart(timeseries) {
   }
 
   const config = buildTimeseriesChartConfig(timeseries);
+  // The slider and x axis use the same observation index, even with gaps in ICU hours.
+  const scrubber = document.getElementById("patient-hour-scrubber");
+  if (scrubber) {
+    config.plugins = [{
+      id: "selectedHour",
+      afterDatasetsDraw(chart) {
+        const index = Number(scrubber.value);
+        const x = chart.scales.x.getPixelForValue(index);
+        const { ctx, chartArea } = chart;
+        ctx.save();
+        ctx.strokeStyle = plotColors.guide();
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = plotColors.surface();
+        chart.getSortedVisibleDatasetMetas().forEach(meta => {
+          const point = meta.data[index];
+          if (!point || point.skip || point.y < chartArea.top || point.y > chartArea.bottom) return;
+          ctx.beginPath();
+          ctx.arc(x, point.y, 3.5, 0, 2 * Math.PI);
+          ctx.fillStyle = meta.dataset.options.borderColor;
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      },
+    }];
+  }
   const nextTimeseriesChart = new Chart(ctx, config);
 
   dashboardState.setState({
@@ -1059,7 +1413,13 @@ async function fetchRecommendation(payload) {
     updateCheckIcon("chk-step", rec.safety_checks.max_step_fio2_passed && rec.safety_checks.max_step_peep_passed);
 
     // Rationale
-    document.getElementById("rec-rationale-box").innerHTML = rec.clinical_rationale.map(r => `• ${r}`).join("<br>");
+    const rationale = document.createElement("ul");
+    for (const reason of rec.clinical_rationale) {
+      const item = document.createElement("li");
+      item.textContent = reason;
+      rationale.appendChild(item);
+    }
+    document.getElementById("rec-rationale-box").replaceChildren(rationale);
 
   } catch (err) {
     console.error("Error fetching recommendation:", err);
@@ -1370,10 +1730,10 @@ const BENCHMARK_PREFERRED_ORDER = [
 ];
 
 const BENCHMARK_CURVE_PALETTE = {
-  "XGBoost": { color: "#00f2fe", width: 2.5, dash: [] },
-  "LightGBM": { color: "#3b82f6", width: 2, dash: [] },
-  "Random Forest": { color: "#10b981", width: 1.75, dash: [3, 3] },
-  "Logistic Regression": { color: "#94a3b8", width: 1.5, dash: [5, 5] },
+  "XGBoost": { color: plotColors.teal, width: 2.5, dash: [] },
+  "LightGBM": { color: plotColors.blue, width: 2, dash: [] },
+  "Random Forest": { color: plotColors.orange, width: 1.75, dash: [3, 3] },
+  "Logistic Regression": { color: plotColors.purple, width: 1.5, dash: [5, 5] },
 };
 
 function formatBenchmarkMetric(value, decimals = 4, asPercent = false) {
@@ -1504,7 +1864,7 @@ function renderBenchmarkTable(data) {
     const calSuffix = m.brier_calibrated != null ? ' <span style="font-size: 0.68rem; color: var(--text-muted);">(cal)</span>' : "";
 
     row.innerHTML = `
-      <td style="font-weight: 600; color: #fff;">${escapeHtml(mName)}${bestBadge}</td>
+      <td style="font-weight: 600; color: var(--text-primary);">${escapeHtml(mName)}${bestBadge}</td>
       <td class="${isBest ? "highlight-best" : ""}">${aurocTxt}</td>
       <td class="${isBest ? "highlight-best" : ""}">${auprcTxt}</td>
       <td>${sensTxt}</td>
@@ -1558,7 +1918,7 @@ function renderRocChart(data) {
     const roc = m && m.roc_curve;
     if (!roc || !Array.isArray(roc.fpr) || !Array.isArray(roc.tpr)) return;
     const style = BENCHMARK_CURVE_PALETTE[mName] || {
-      color: idx % 2 === 0 ? "#38bdf8" : "#a78bfa",
+      color: idx % 2 === 0 ? plotColors.cyan : plotColors.violet,
       width: 1.75,
       dash: [],
     };
@@ -1570,6 +1930,8 @@ function renderRocChart(data) {
       borderWidth: style.width,
       borderDash: style.dash,
       tension: 0.1,
+      pointRadius: 0,
+      pointHoverRadius: 3,
     });
   });
 
@@ -1580,11 +1942,11 @@ function renderRocChart(data) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { labels: { color: "#94a3b8", font: { size: 10 } } },
+        legend: { labels: { color: plotColors.label, font: { size: 11 }, usePointStyle: true, pointStyle: "line" } },
       },
       scales: {
-        x: { type: "linear", min: 0, max: 1, title: { display: true, text: "False Positive Rate (1 - Specificity)", color: "#64748b" }, ticks: { color: "#64748b" } },
-        y: { type: "linear", min: 0, max: 1, title: { display: true, text: "True Positive Rate (Sensitivity)", color: "#64748b" }, ticks: { color: "#64748b" } },
+        x: { type: "linear", min: 0, max: 1, grid: { color: plotColors.grid }, title: { display: true, text: "False Positive Rate (1 - Specificity)", color: plotColors.tick }, ticks: { color: plotColors.tick } },
+        y: { type: "linear", min: 0, max: 1, grid: { color: plotColors.grid }, title: { display: true, text: "True Positive Rate (Sensitivity)", color: plotColors.tick }, ticks: { color: plotColors.tick } },
       },
     },
   });
@@ -1806,7 +2168,7 @@ function _buildSimulationDualAxisOptions(yTitle, yMin, yMax, yColor, y1Title, y1
     plugins: {
       legend: {
         labels: {
-          color: "#94a3b8",
+          color: plotColors.label,
           font: { size: 11 },
           usePointStyle: true,
           pointStyle: "line",
@@ -1818,16 +2180,16 @@ function _buildSimulationDualAxisOptions(yTitle, yMin, yMax, yColor, y1Title, y1
     },
     scales: {
       x: {
-        ticks: { color: "#8494ab", maxTicksLimit: 12, maxRotation: 0 },
+        ticks: { color: plotColors.tick, maxTicksLimit: 12, maxRotation: 0 },
         grid: { display: false },
-        border: { color: "rgba(255,255,255,0.08)" },
+        border: { color: plotColors.grid },
       },
       y: {
         position: "left",
         min: yMin,
         max: yMax,
         ticks: { color: yColor },
-        grid: { color: "rgba(255,255,255,0.05)" },
+        grid: { color: plotColors.grid },
         border: { display: false },
         title: { display: true, text: yTitle, color: yColor },
       },
@@ -1869,7 +2231,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "AI-Adaptive SpO2 (%)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
-          borderColor: "#10b981",
+          borderColor: plotColors.green,
           borderWidth: 2.5,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -1880,7 +2242,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "Fixed Settings SpO2 (%)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
-          borderColor: "#ef4444",
+          borderColor: plotColors.red,
           borderWidth: 2,
           borderDash: [5, 4],
           pointRadius: 0,
@@ -1892,7 +2254,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "AI-Adaptive FiO2 (%)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
-          borderColor: "#38bdf8",
+          borderColor: plotColors.cyan,
           borderWidth: 1.75,
           borderDash: [3, 3],
           pointRadius: 0,
@@ -1904,7 +2266,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "Fixed Settings FiO2 (%)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
-          borderColor: "#fb923c",
+          borderColor: plotColors.amber,
           borderWidth: 1.5,
           borderDash: [3, 3],
           pointRadius: 0,
@@ -1916,7 +2278,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "AI-Adaptive Driving Pressure (cmH2O)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
-          borderColor: "#34d399",
+          borderColor: plotColors.mint,
           borderWidth: 2,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -1927,7 +2289,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "Fixed Settings Driving Pressure (cmH2O)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
-          borderColor: "#f87171",
+          borderColor: plotColors.coral,
           borderWidth: 2,
           borderDash: [5, 4],
           pointRadius: 0,
@@ -1939,7 +2301,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "AI-Adaptive PEEP (cmH2O)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
-          borderColor: "#a78bfa",
+          borderColor: plotColors.violet,
           borderWidth: 1.75,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -1950,7 +2312,7 @@ function buildSimulationDualAxisConfig(data) {
         {
           label: "Fixed Settings PEEP (cmH2O)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
-          borderColor: "#94a3b8",
+          borderColor: plotColors.slate,
           borderWidth: 1.5,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -1968,11 +2330,11 @@ function buildSimulationDualAxisConfig(data) {
         "Oxygenation & FiO2 (%)",
         20,
         100,
-        "#38bdf8",
+        plotColors.cyan,
         "PEEP & Driving Pressure (cmH2O)",
         0,
         30,
-        "#f87171"
+        plotColors.coral
       ),
     },
   };
@@ -1995,7 +2357,7 @@ function buildSimulationOxygenationChartConfig(data) {
         {
           label: "Fixed Settings Arm (SpO2 %)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
-          borderColor: "#ef4444",
+          borderColor: plotColors.red,
           borderWidth: 2.25,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -2006,7 +2368,7 @@ function buildSimulationOxygenationChartConfig(data) {
         {
           label: "AI-Adaptive Arm (SpO2 %)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.spo2 : null)),
-          borderColor: "#10b981",
+          borderColor: plotColors.green,
           borderWidth: 2.5,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -2017,7 +2379,7 @@ function buildSimulationOxygenationChartConfig(data) {
         {
           label: "Fixed Settings Arm (FiO2 %)",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
-          borderColor: "#fb923c",
+          borderColor: plotColors.amber,
           borderWidth: 1.5,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -2029,7 +2391,7 @@ function buildSimulationOxygenationChartConfig(data) {
         {
           label: "AI-Adaptive Arm (FiO2 %)",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.fio2 : null, 100)),
-          borderColor: "#38bdf8",
+          borderColor: plotColors.cyan,
           borderWidth: 1.75,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -2047,11 +2409,11 @@ function buildSimulationOxygenationChartConfig(data) {
         "SpO2 (%)",
         75,
         100,
-        "#10b981",
+        plotColors.green,
         "FiO2 (%)",
         20,
         100,
-        "#38bdf8"
+        plotColors.cyan
       ),
     },
   };
@@ -2074,7 +2436,7 @@ function buildSimulationPressureChartConfig(data) {
         {
           label: "Fixed Settings Driving Pressure",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
-          borderColor: "#ef4444",
+          borderColor: plotColors.red,
           borderWidth: 2.25,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -2085,7 +2447,7 @@ function buildSimulationPressureChartConfig(data) {
         {
           label: "AI-Adaptive Driving Pressure",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.vitals ? r.vitals.driving_pressure : null)),
-          borderColor: "#10b981",
+          borderColor: plotColors.green,
           borderWidth: 2.5,
           pointRadius: 0,
           pointHoverRadius: 4,
@@ -2096,7 +2458,7 @@ function buildSimulationPressureChartConfig(data) {
         {
           label: "Fixed Settings PEEP",
           data: fixedRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
-          borderColor: "#94a3b8",
+          borderColor: plotColors.slate,
           borderWidth: 1.5,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -2108,7 +2470,7 @@ function buildSimulationPressureChartConfig(data) {
         {
           label: "AI-Adaptive PEEP",
           data: adaptiveRows.map(r => mapFiniteSeriesValue(r && r.settings ? r.settings.peep : null)),
-          borderColor: "#a78bfa",
+          borderColor: plotColors.violet,
           borderWidth: 1.75,
           borderDash: [4, 4],
           pointRadius: 0,
@@ -2126,11 +2488,11 @@ function buildSimulationPressureChartConfig(data) {
         "Driving Pressure (cmH2O)",
         0,
         26,
-        "#f87171",
+        plotColors.coral,
         "PEEP (cmH2O)",
         0,
         26,
-        "#a78bfa"
+        plotColors.violet
       ),
     },
   };
@@ -2325,14 +2687,14 @@ function evaluateVisualAlarmBanner(telemetry, risk) {
       key: "critical_deterioration",
       severity: "critical",
       badgeText: "CRITICAL ALARM",
-      message: `High-risk respiratory deterioration alert (Risk ${Math.round(safeRisk * 100)}%, SpO2 ${spo2 != null ? spo2.toFixed(1) : "--"}%, DeltaP ${dp != null ? dp.toFixed(1) : "--"} cmH2O).`,
+      message: `Respiratory deterioration risk ${Math.round(safeRisk * 100)}%  ·  SpO₂ ${spo2 != null ? spo2.toFixed(1) : "--"}%  ·  ΔP ${dp != null ? dp.toFixed(1) : "--"} cmH₂O`,
     };
   } else if (safeRisk >= 0.50 || (dp !== null && dp > 14.0)) {
     alarm = {
       key: "warning_threshold",
       severity: "warning",
       badgeText: "WARNING ALERT",
-      message: `Elevated clinical risk or lung strain detected (Risk ${Math.round(safeRisk * 100)}%, DeltaP ${dp != null ? dp.toFixed(1) : "--"} cmH2O).`,
+      message: `Elevated clinical risk or lung strain  ·  Risk ${Math.round(safeRisk * 100)}%  ·  ΔP ${dp != null ? dp.toFixed(1) : "--"} cmH₂O`,
     };
   }
 
@@ -2379,9 +2741,6 @@ function dismissAlarmBanner() {
   renderAlarmBanner(null);
 }
 
-// -------------------------------------------------------------
-// MODULE 5: Patient-ID Respiratory Screening & Disease Breakdown
-// -------------------------------------------------------------
 function escapeHtml(text) {
   if (text == null) return "";
   return String(text)
@@ -2390,216 +2749,6 @@ function escapeHtml(text) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-async function loadDiagnosisSubjects() {
-  const datalist = document.getElementById("screening-subject-list");
-  if (!datalist) return;
-  try {
-    const res = await fetch("/api/diagnosis-patients");
-    if (!res.ok) return;
-    const data = await res.json();
-    datalist.innerHTML = "";
-    (data.patients || []).forEach(p => {
-      const opt = document.createElement("option");
-      opt.value = String(p.subject_id);
-      opt.label = `Subject ${p.subject_id} (${p.age}y ${p.gender}, ${p.stay_count} ICU stay${p.stay_count > 1 ? "s" : ""})`;
-      datalist.appendChild(opt);
-    });
-  } catch (err) {
-    console.error("Error loading diagnosis subjects:", err);
-  }
-}
-
-async function analyzePatientById(presetSubjectId = null) {
-  const inputEl = document.getElementById("screening-subject-input");
-  const bannerEl = document.getElementById("screening-status-banner");
-  const containerEl = document.getElementById("screening-results-container");
-  if (!inputEl || !bannerEl || !containerEl) return;
-
-  if (presetSubjectId !== null && presetSubjectId !== undefined) {
-    inputEl.value = String(presetSubjectId);
-  }
-  const rawSubject = String(inputEl.value || "").trim();
-  const parsedId = parseInt(rawSubject, 10);
-  if (!rawSubject || Number.isNaN(parsedId)) {
-    bannerEl.className = "screening-status-banner status-error";
-    bannerEl.innerText = "Enter a valid numeric Patient Subject ID (for example: 10026255).";
-    return;
-  }
-
-  const reqKey = String(parsedId);
-  dashboardState.setState({
-    requestedDiagnosisSubjectId: reqKey,
-    diagnosisLoading: true,
-  });
-
-  bannerEl.className = "screening-status-banner status-loading";
-  bannerEl.innerText = `Running leave-one-patient-out Stage 1-3 inference for Subject #${reqKey} (pure physiological vitals/ABGs/ventilator parameters)...`;
-
-  try {
-    const res = await fetch(`/api/patient-diagnosis/${parsedId}`);
-    const payload = await res.json();
-
-    if (String(dashboardState.getState().requestedDiagnosisSubjectId) !== reqKey) {
-      return;
-    }
-
-    if (!res.ok) {
-      dashboardState.setState({ diagnosisLoading: false });
-      bannerEl.className = "screening-status-banner status-error";
-      bannerEl.innerText = payload.detail || `Patient Subject ID ${reqKey} not found.`;
-      containerEl.innerHTML = "";
-      return;
-    }
-
-    dashboardState.setState({
-      diagnosisLoading: false,
-      diagnosisReport: payload,
-      lastUpdatedAt: new Date().toISOString(),
-    });
-    bannerEl.className = "screening-status-banner status-ready";
-    bannerEl.innerText = `Completed zero-leakage physiological screening across ${payload.stays_evaluated} ICU stay(s) for Subject #${payload.subject_id} using ${payload.feature_isolation.physiological_feature_count} physiological features.`;
-    renderPatientDiagnosisReport(payload);
-  } catch (err) {
-    if (String(dashboardState.getState().requestedDiagnosisSubjectId) === reqKey) {
-      dashboardState.setState({ diagnosisLoading: false });
-    }
-    bannerEl.className = "screening-status-banner status-error";
-    bannerEl.innerText = "Error executing patient diagnosis request. Verify server logs.";
-    console.error("Error in analyzePatientById:", err);
-  }
-}
-
-function renderPatientDiagnosisReport(report) {
-  const container = document.getElementById("screening-results-container");
-  if (!container) return;
-  container.innerHTML = "";
-
-  (report.stays || []).forEach(st => {
-    const s1 = st.stage1_respiratory_screening || {};
-    const bd = st.stage1_disease_breakdown || {};
-    const gt = st.mimic_ground_truth_comparison || {};
-    const s2 = st.stage2_failure_risk || {};
-    const recs = st.stage3_ventilator_recommendations || [];
-
-    const detected = Boolean(s1.respiratory_issue_detected);
-    const screenBadgeClass = detected ? "badge-critical" : "badge-normal";
-    const screenLabel = detected ? "YES - RESPIRATORY ISSUE" : "NO - NON-RESPIRATORY";
-    const verdictIsMatch = String(s1.verdict_vs_mimic_icd || "").startsWith("MATCH");
-    const verdictBadgeClass = verdictIsMatch ? "badge-emerald" : "badge-amber";
-
-    const driversHtml = (bd.clinical_drivers || [])
-      .map(d => `<li>${escapeHtml(d)}</li>`)
-      .join("");
-
-    const condProbs = bd.conditional_respiratory_probabilities || {};
-    const probBarsHtml = Object.entries(condProbs)
-      .map(([cls, prob]) => {
-        const pct = Math.max(0, Math.min(100, (prob * 100))).toFixed(1);
-        return `
-          <div class="screening-prob-row">
-            <span class="screening-prob-label">${escapeHtml(cls)}</span>
-            <div class="screening-prob-track">
-              <div class="screening-prob-fill" style="width: ${pct}%;"></div>
-            </div>
-            <span class="screening-prob-val">${pct}%</span>
-          </div>
-        `;
-      })
-      .join("");
-
-    const icds = gt.respiratory_and_thoracic_icds || [];
-    const icdRowsHtml = icds.length > 0
-      ? icds
-          .map(rec => `
-            <tr>
-              <td><code>${escapeHtml(rec.icd_code)}</code></td>
-              <td>${escapeHtml(rec.long_title)}</td>
-              <td><span class="badge badge-cyan badge-sm">${escapeHtml(rec.category)}</span></td>
-            </tr>
-          `)
-          .join("")
-      : `<tr><td colspan="3" style="color: var(--text-muted);">No respiratory or thoracic ICD codes recorded (Non-Respiratory ICU stay).</td></tr>`;
-
-    const ventRowsHtml = recs
-      .map(v => {
-        const cur = v.current_settings || {};
-        const prop = v.proposed_settings || {};
-        return `
-          <div class="screening-vent-row">
-            <div>
-              <strong>${escapeHtml(v.case)}</strong> (@ ${escapeHtml(v.hour_from_intime)}h)
-              <span class="badge badge-sm ${v.urgency_level === "CRITICAL" ? "badge-critical" : "badge-normal"}">${escapeHtml(v.urgency_level)}</span>
-              <span class="badge badge-sm ${v.all_safety_passed ? "badge-emerald" : "badge-amber"}">Safety: ${v.all_safety_passed ? "PASS" : "CHECK"}</span>
-            </div>
-            <div class="screening-vent-settings">
-              FiO2 <code>${Number(cur.fio2 || 0).toFixed(2)} -&gt; ${Number(prop.fio2 || 0).toFixed(2)}</code> |
-              PEEP <code>${Number(cur.peep || 0).toFixed(1)} -&gt; ${Number(prop.peep || 0).toFixed(1)}</code> |
-              Vt <code>${Math.round(cur.tidal_volume_ml || 0)} -&gt; ${Math.round(prop.tidal_volume_ml || 0)} mL</code>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-
-    const card = document.createElement("article");
-    card.className = "glass-card screening-stay-card";
-    card.innerHTML = `
-      <div class="card-header">
-        <h3 class="card-title">
-          ICU Stay #${escapeHtml(st.stay_id)} (hadm_id=${escapeHtml(st.hadm_id)})
-        </h3>
-        <div class="patient-chips">
-          <span class="badge badge-blue">${escapeHtml(st.age)}y | ${escapeHtml(st.gender)} | PBW ${escapeHtml(st.pbw_kg)} kg</span>
-          <span class="badge badge-cyan">${escapeHtml(st.total_icu_hours)} ICU Hours</span>
-        </div>
-      </div>
-
-      <div class="screening-steps-grid">
-        <div class="screening-step-panel">
-          <div class="screening-step-title">STEP 1: Pure-Physiology Screening</div>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0;">
-            <span class="badge ${screenBadgeClass}">${screenLabel}</span>
-            <span class="badge ${verdictBadgeClass}">${escapeHtml(s1.verdict_vs_mimic_icd)}</span>
-          </div>
-          <div class="screening-meta-line">
-            Ensemble Screening Prob: <strong>${(Number(s1.ensemble_probability || 0) * 100).toFixed(1)}%</strong>
-            (LR ${(Number(s1.logistic_regression_probability || 0) * 100).toFixed(1)}% |
-            RF ${(Number(s1.random_forest_probability || 0) * 100).toFixed(1)}%)
-          </div>
-          <div class="screening-subhead">Clinical Mechanism Signature</div>
-          <div class="screening-signature-text">${escapeHtml(bd.physiological_signature)}</div>
-          <ul class="screening-drivers-list">${driversHtml}</ul>
-        </div>
-
-        <div class="screening-step-panel">
-          <div class="screening-step-title">STEP 2: Etiology Breakdown vs MIMIC-IV ICDs</div>
-          <div class="screening-meta-line">
-            Predicted Respiratory Subtype: <strong style="color: var(--accent-cyan);">${escapeHtml(bd.predicted_respiratory_subtype)}</strong><br/>
-            Held-Out MIMIC-IV Primary ICD: <strong>${escapeHtml(gt.gt_primary_category)}</strong>
-          </div>
-          <div class="screening-prob-bars">${probBarsHtml}</div>
-          <table class="screening-icd-table">
-            <thead>
-              <tr><th>ICD Code</th><th>MIMIC-IV Diagnosis Title</th><th>Category</th></tr>
-            </thead>
-            <tbody>${icdRowsHtml}</tbody>
-          </table>
-          <div class="screening-staging-note">${escapeHtml(gt.staging_availability_note)}</div>
-        </div>
-      </div>
-
-      <div class="screening-step-panel" style="margin-top: 1rem;">
-        <div class="screening-step-title">
-          STEP 3: Acute Failure Risk &amp; Bounded Adaptive Ventilator Guidance
-          (Peak 4-6h Risk: ${(Number(s2.peak_deterioration_risk || 0) * 100).toFixed(1)}% @ hour ${escapeHtml(s2.peak_risk_hour)}h | GT Positive Hours: ${escapeHtml(s2.observed_gt_deterioration_hours)})
-        </div>
-        ${ventRowsHtml}
-      </div>
-    `;
-    container.appendChild(card);
-  });
 }
 
 function getLeadTimeUrgencyState(risk) {
@@ -2693,7 +2842,7 @@ function updateLeadTimeBadge(risk, ts = null, currentIdx = 0) {
   const urgency = getLeadTimeUrgencyState(safeRisk);
   const leadMinutes = computeEstimatedLeadTimeMinutes(safeRisk, ts, currentIdx);
   const countdownText = formatLeadTimeCountdown(leadMinutes);
-  const hoursText = `${(leadMinutes / 60).toFixed(2)} Hours Lead`;
+  const hoursText = `${(leadMinutes / 60).toFixed(2)} h lead`;
 
   if (bannerEl) {
     bannerEl.className = `lead-time-banner ${urgency.bannerClass}`;
@@ -2776,10 +2925,10 @@ function applyTelemetryStreamFrame(frame) {
 
   if (Number.isFinite(spo2Num)) setTileHtml("val-spo2", `${spo2Num.toFixed(1)} <span class="tile-unit">%</span>`);
   if (Number.isFinite(fio2Num)) setTileHtml("val-fio2", `${fio2Num.toFixed(2)} <span class="tile-unit"></span>`);
-  if (Number.isFinite(peepNum)) setTileHtml("val-peep", `${peepNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`);
+  if (Number.isFinite(peepNum)) setTileHtml("val-peep", `${peepNum.toFixed(1)} <span class="tile-unit">cmH₂O</span>`);
   if (Number.isFinite(dpNum)) {
     const dpColor = dpNum > 14.0 ? "var(--accent-crimson)" : "var(--accent-emerald)";
-    setTileHtml("val-dp", `${dpNum.toFixed(1)} <span class="tile-unit">cmH2O</span>`, dpColor);
+    setTileHtml("val-dp", `${dpNum.toFixed(1)} <span class="tile-unit">cmH₂O</span>`, dpColor);
   }
   if (Number.isFinite(vtNum)) {
     setTileHtml("val-vt", `${Math.round(vtNum)} <span class="tile-unit">mL</span>`);
@@ -2905,6 +3054,10 @@ function disconnectTelemetryWebSocket() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     INITIAL_DASHBOARD_STATE,
+    SPECIALTY_ENVELOPE_PRESETS,
+    sortPatientsHighToLow,
+    onPatientCategoryChange,
+    getPatientPhenotypeEnvelope,
     createTelemetryStore,
     TelemetryStore,
     dashboardState,
