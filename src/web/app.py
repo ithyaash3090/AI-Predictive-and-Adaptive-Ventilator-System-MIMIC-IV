@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
@@ -32,6 +32,9 @@ from src.adaptive.controller import (
     SafetyConstraints
 )
 from src.adaptive.simulator import RespiratorySimulator, PatientLungState
+from src.adaptive.patient_airflow import condition_axes, simulate_observation
+from src.data.ventilator_events import load_ventilator_events
+from src.data.diagnoses import diagnosis_group
 from src.models.trainer import PatientVentilatorTargetPredictor, infer_disease_phenotype_envelope
 
 app = FastAPI(title="AI-Powered Adaptive and Predictive Ventilation Support System", version="1.0.0")
@@ -121,8 +124,218 @@ SIMULATION_PATH = "outputs/simulation_results.json"
 df_cohort = None
 benchmark_cache = None
 target_predictor = None
+_SPECIALTY_LOOKUP_CACHE: Optional[Dict[int, Dict[str, Any]]] = None
 _DIAGNOSIS_CACHE: Dict[tuple, Dict[str, Any]] = {}
 controller = BoundedAdaptiveVentilatorController()
+
+SPECIALTY_CATEGORY_ORDER: List[str] = [
+    "Pulmonology",
+    "Oncology",
+    "Post-Surgery",
+    "Cardiology",
+    "Neurology",
+    "Sepsis",
+    "Renal / Metabolic",
+    "GI / Hepatic",
+    "General ICU",
+]
+
+_VENTILATOR_INDICATOR_COLS = (
+    "peep",
+    "peep_set",
+    "peep_total",
+    "tidal_volume",
+    "tidal_volume_obs",
+    "tidal_volume_set",
+    "plateau_pressure",
+    "peak_insp_pressure",
+    "driving_pressure",
+    "minute_volume",
+)
+
+
+def _count_ventilated_hours(frame: pd.DataFrame) -> int:
+    """Count hourly rows having any mechanical ventilator measurement."""
+    present_cols = [c for c in _VENTILATOR_INDICATOR_COLS if c in frame.columns]
+    if not present_cols:
+        return 0
+    return int(frame[present_cols].notna().any(axis=1).sum())
+
+_SURGICAL_SERVICES = {
+    "SURG", "CSURG", "NSURG", "TRAUM", "VSURG", "TSURG", "GYN", "ORTHO", "GU", "PSURG", "ENT", "OBS",
+}
+
+_CATEGORY_KEYWORD_RULES: List[tuple] = [
+    ("Pulmonology", ("respiratory", "pneumonia", "copd", "chronic obstructive", "asthma", "ards", "pulmonary", "pleural", "pneumothorax", "bronch", "emphysema", "hypox", "apnea")),
+    ("Oncology", ("malignant", "neoplasm", "carcinoma", "leukemia", "lymphoma", "myeloma", "sarcoma", "metasta", "tumor", "cancer")),
+    ("Cardiology", ("heart failure", "myocardial", "coronary", "atrial fibrillation", "arrhythmia", "valve", "cardiomyopathy", "angina", "cardiac")),
+    ("Neurology", ("cerebral", "stroke", "hemorrhage", "infarction", "seizure", "epilepsy", "encephalopathy", "subdural", "intracranial", "aneurysm", "abscess", "coma")),
+    ("Sepsis", ("sepsis", "septic", "bacteremia", "endocarditis", "cellulitis", "infection")),
+    ("Renal / Metabolic", ("kidney", "renal", "nephro", "dialysis", "ketoacidosis", "acidosis")),
+    ("GI / Hepatic", ("cirrhosis", "liver", "hepatic", "gastrointestinal hemorrhage", "gastric", "ulcer", "pancreatitis", "bowel", "obstruction")),
+]
+
+
+def _load_specialty_lookup() -> Dict[int, Dict[str, Any]]:
+    """Build stay-level specialty classifications from MIMIC-IV icustays, services, and diagnoses_icd."""
+    global _SPECIALTY_LOOKUP_CACHE
+    if _SPECIALTY_LOOKUP_CACHE is not None:
+        return _SPECIALTY_LOOKUP_CACHE
+
+    base = Path("mimic-iv-demo-dataset/mimic-iv-clinical-database-demo-2.2")
+
+    def _tbl_path(folder: str, name: str) -> Optional[Path]:
+        p1 = base / folder / f"{name}.csv" / f"{name}.csv"
+        if p1.exists():
+            return p1
+        p2 = base / folder / f"{name}.csv"
+        return p2 if p2.exists() else None
+
+    icustays_p = _tbl_path("icu", "icustays")
+    diag_p = _tbl_path("hosp", "diagnoses_icd")
+    d_diag_p = _tbl_path("hosp", "d_icd_diagnoses")
+    srv_p = _tbl_path("hosp", "services")
+
+    lookup: Dict[int, Dict[str, Any]] = {}
+    if not (icustays_p and diag_p):
+        _SPECIALTY_LOOKUP_CACHE = lookup
+        return lookup
+
+    df_icu = pd.read_csv(icustays_p, usecols=["stay_id", "hadm_id", "first_careunit"])
+    df_diag = pd.read_csv(
+        diag_p, usecols=["hadm_id", "seq_num", "icd_code", "icd_version"],
+        dtype={"icd_code": str},
+    ).dropna(subset=["icd_code", "icd_version"])
+    if d_diag_p:
+        df_d_diag = pd.read_csv(
+            d_diag_p, usecols=["icd_code", "icd_version", "long_title"],
+            dtype={"icd_code": str},
+        )
+        merged_diag = df_diag.merge(
+            df_d_diag, on=["icd_code", "icd_version"], how="left", validate="many_to_one"
+        )
+    else:
+        merged_diag = df_diag.assign(long_title="")
+    merged_diag["title_str"] = merged_diag["long_title"].fillna("")
+    merged_diag["t"] = merged_diag["title_str"].str.lower()
+
+    prim_rows = merged_diag[merged_diag["seq_num"] == 1].drop_duplicates("hadm_id")
+    prim_lower_map = prim_rows.set_index("hadm_id")["t"].to_dict()
+    prim_title_map = prim_rows.set_index("hadm_id")["title_str"].to_dict()
+    diag_all_map = merged_diag.groupby("hadm_id")["t"].apply(lambda s: " | ".join(s)).to_dict()
+    admission_diagnoses: Dict[int, List[Dict[str, Any]]] = {}
+    unique_diagnoses = merged_diag.sort_values("seq_num", kind="stable").drop_duplicates(
+        ["hadm_id", "icd_code", "icd_version"]
+    )
+    for diagnosis in unique_diagnoses.itertuples(index=False):
+        version = int(diagnosis.icd_version)
+        code = diagnosis.icd_code
+        admission_diagnoses.setdefault(int(diagnosis.hadm_id), []).append({
+            "icd_code": code,
+            "icd_version": version,
+            "title": diagnosis.title_str or None,
+            "sequence": int(diagnosis.seq_num) if pd.notna(diagnosis.seq_num) else None,
+            "group": diagnosis_group(code, version),
+        })
+
+    srv_map: Dict[int, str] = {}
+    if srv_p:
+        df_srv = pd.read_csv(srv_p, usecols=["hadm_id", "transfertime", "curr_service"])
+        df_srv = df_srv.sort_values("transfertime").drop_duplicates("hadm_id", keep="first")
+        srv_map = df_srv.set_index("hadm_id")["curr_service"].fillna("").to_dict()
+
+    for row in df_icu.itertuples(index=False):
+        sid = int(row.stay_id)
+        hadm = int(row.hadm_id)
+        unit = str(row.first_careunit or "")
+        unit_low = unit.lower()
+        service = str(srv_map.get(hadm, "") or "").upper()
+        ptxt = str(prim_lower_map.get(hadm, "") or "")
+        all_txt = str(diag_all_map.get(hadm, "") or "")
+
+        cats: List[str] = []
+        is_surg = service in _SURGICAL_SERVICES or any(
+            tok in unit_low for tok in ("surgical", "cvicu", "trauma", "sicu")
+        )
+        for cat_name, kws in _CATEGORY_KEYWORD_RULES:
+            matched = any(k in all_txt for k in kws)
+            if cat_name == "Oncology" and service == "OMED":
+                matched = True
+            if cat_name == "Cardiology" and (service == "CMED" or "ccu" in unit_low):
+                matched = True
+            if cat_name == "Neurology" and (service in {"NMED", "NSURG"} or "neuro" in unit_low):
+                matched = True
+            if matched:
+                cats.append(cat_name)
+        if is_surg:
+            cats.append("Post-Surgery")
+
+        if service == "OMED" or any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[1][1]):
+            primary = "Oncology"
+        elif any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[0][1]):
+            primary = "Pulmonology"
+        elif any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[4][1]):
+            primary = "Sepsis"
+        elif service in {"CSURG", "SURG", "TRAUM", "VSURG", "TSURG", "GYN"} or (
+            ("surgical" in unit_low and "neuro" not in unit_low) or "cvicu" in unit_low or "trauma" in unit_low
+        ):
+            primary = "Post-Surgery"
+        elif service in {"NMED", "NSURG"} or "neuro" in unit_low or any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[3][1]):
+            primary = "Neurology"
+        elif service == "CMED" or "ccu" in unit_low or any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[2][1]):
+            primary = "Cardiology"
+        elif any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[5][1]):
+            primary = "Renal / Metabolic"
+        elif any(k in ptxt for k in _CATEGORY_KEYWORD_RULES[6][1]):
+            primary = "GI / Hepatic"
+        elif cats:
+            primary = cats[0]
+        else:
+            primary = "General ICU"
+
+        ordered_cats = [c for c in SPECIALTY_CATEGORY_ORDER if c in cats]
+        if primary not in ordered_cats:
+            ordered_cats.append(primary)
+
+        diagnoses = admission_diagnoses.get(hadm, [])
+        groups = {diagnosis["group"] for diagnosis in diagnoses}
+        lookup[sid] = {
+            "primary_category": primary,
+            "disease_categories": ordered_cats or ["General ICU"],
+            "careunit": unit or "ICU",
+            "service": service or "MED",
+            "primary_icd_title": str(prim_title_map.get(hadm, "") or ""),
+            "diagnoses": diagnoses,
+            "diagnosis_groups": sorted(groups),
+            "diagnosis_status": "recorded" if diagnoses else "unavailable",
+        }
+
+    _SPECIALTY_LOOKUP_CACHE = lookup
+    return lookup
+
+
+def _resolve_stay_specialty(stay_id: int, row: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolve specialty metadata from raw MIMIC-IV lookup with row-flag fallback."""
+    lookup = _load_specialty_lookup()
+    if int(stay_id) in lookup:
+        return dict(lookup[int(stay_id)])
+
+    cats: List[str] = []
+    if row.get("has_ards") or row.get("has_copd") or row.get("has_pneumonia") or row.get("has_respiratory_failure"):
+        cats.append("Pulmonology")
+    if row.get("has_sepsis"):
+        cats.append("Sepsis")
+    primary = cats[0] if cats else "General ICU"
+    return {
+        "primary_category": primary,
+        "disease_categories": cats or ["General ICU"],
+        "careunit": "ICU",
+        "service": "MED",
+        "primary_icd_title": "",
+        "diagnoses": [],
+        "diagnosis_groups": [],
+        "diagnosis_status": "unavailable",
+    }
 
 
 def get_target_predictor() -> Optional[PatientVentilatorTargetPredictor]:
@@ -183,16 +396,24 @@ async def index():
     return FileResponse(html_path)
 
 @app.get("/api/patients")
-async def list_patients():
-    """Returns summarized list of ICU patients for the patient selector."""
+async def list_patients(
+    category: Optional[str] = Query(default=None, description="Optional specialty classification filter"),
+    ventilated_only: bool = Query(default=True, description="Include only ICU stays with mechanical ventilation"),
+):
+    """Returns summarized list of ventilated ICU stays grouped by specialty and sorted High -> Low risk."""
     df = get_cohort_data()
     summary = []
     for stay_id, group in df.groupby('stay_id'):
+        vent_hours = _count_ventilated_hours(group)
+        if ventilated_only and vent_hours == 0:
+            continue
+
         first_row = group.iloc[0]
         last_row = group.iloc[-1]
         max_risk = float(group['predicted_risk_xgb'].max()) if 'predicted_risk_xgb' in group else 0.0
-        deteriorated = int(group['target_deterioration_lead'].max())
-        
+        deteriorated = int(group['target_deterioration_lead'].max()) if 'target_deterioration_lead' in group else 0
+        spec = _resolve_stay_specialty(int(stay_id), first_row.to_dict())
+
         # Primary comorbidity label
         diag_labels = []
         if first_row.get('has_ards'): diag_labels.append("ARDS")
@@ -200,7 +421,9 @@ async def list_patients():
         if first_row.get('has_pneumonia'): diag_labels.append("Pneumonia")
         if first_row.get('has_copd'): diag_labels.append("COPD")
         if first_row.get('has_sepsis'): diag_labels.append("Sepsis")
-        
+        if not diag_labels and spec.get("primary_icd_title"):
+            diag_labels.append(str(spec["primary_icd_title"])[:48])
+
         summary.append({
             "stay_id": int(stay_id),
             "subject_id": int(first_row['subject_id']),
@@ -208,15 +431,62 @@ async def list_patients():
             "gender": str(first_row['gender']),
             "pbw_kg": float(first_row['pbw_kg']),
             "total_hours": len(group),
+            "vent_hours": int(vent_hours),
+            "is_ventilated": bool(vent_hours > 0),
             "max_risk": round(max_risk, 3),
             "current_risk": round(float(last_row['predicted_risk_xgb']), 3) if 'predicted_risk_xgb' in last_row else 0.0,
             "experienced_deterioration": bool(deteriorated),
-            "primary_diagnoses": ", ".join(diag_labels) if diag_labels else "ICU Monitoring"
+            "primary_diagnoses": ", ".join(diag_labels) if diag_labels else "ICU Monitoring",
+            "primary_category": spec["primary_category"],
+            "disease_categories": spec["disease_categories"],
+            "diagnosis_groups": spec["diagnosis_groups"],
+            "diagnosis_status": spec["diagnosis_status"],
+            "airflow_conditions": condition_axes(spec["diagnoses"]),
+            "careunit": spec["careunit"],
+            "service": spec["service"],
+            "primary_icd_title": spec["primary_icd_title"],
         })
-    
-    # Sort patients: patients with higher risk / deterioration first
-    summary.sort(key=lambda x: (x['experienced_deterioration'], x['max_risk']), reverse=True)
-    return {"patients": summary, "total_count": len(summary)}
+
+    # Sort patients strictly High -> Low risk within every classification
+    summary.sort(key=lambda x: (x['max_risk'], x['experienced_deterioration'], x['current_risk']), reverse=True)
+
+    classifications = []
+    grouped_patients: Dict[str, List[Dict[str, Any]]] = {}
+    for cat in SPECIALTY_CATEGORY_ORDER:
+        all_in_cat = [p for p in summary if cat in p["disease_categories"]]
+        prim_in_cat = [p for p in summary if p["primary_category"] == cat]
+        if all_in_cat or prim_in_cat:
+            classifications.append({
+                "category": cat,
+                "count": len(all_in_cat),
+                "primary_count": len(prim_in_cat),
+                "comorbidity_count": len(all_in_cat) - len(prim_in_cat),
+            })
+            grouped_patients[cat] = all_in_cat
+
+    diagnosis_matches: Dict[str, List[Dict[str, Any]]] = {}
+    for patient in summary:
+        for name in patient["diagnosis_groups"]:
+            diagnosis_matches.setdefault(name, []).append(patient)
+    for name, matches in sorted(diagnosis_matches.items()):
+        key = f"diagnosis:{name}"
+        classifications.append({"category": key, "label": name, "count": len(matches)})
+        grouped_patients[key] = matches
+
+    filtered = summary
+    if category and category.startswith("diagnosis:"):
+        filtered = grouped_patients.get(category, [])
+    elif category and category.upper() != "ALL":
+        filtered = [p for p in summary if category in p["disease_categories"]]
+
+    return {
+        "patients": filtered,
+        "total_count": len(filtered),
+        "ventilated_only": bool(ventilated_only),
+        "classifications": classifications,
+        "grouped_patients": grouped_patients,
+        "selected_category": category or "ALL",
+    }
 
 def _build_stay_telemetry_payload(stay_id: Optional[int] = None) -> Dict[str, Any]:
     """Build structured demographics, latest observation, and timeseries for a stay."""
@@ -225,10 +495,17 @@ def _build_stay_telemetry_payload(stay_id: Optional[int] = None) -> Dict[str, An
         raise HTTPException(status_code=404, detail="Cohort telemetry dataset unavailable.")
 
     if stay_id is None:
-        if "predicted_risk_xgb" in df.columns:
-            stay_id = int(df.sort_values("predicted_risk_xgb", ascending=False)["stay_id"].iloc[0])
+        present_vent_cols = [c for c in _VENTILATOR_INDICATOR_COLS if c in df.columns]
+        vent_stay_ids = (
+            set(df.loc[df[present_vent_cols].notna().any(axis=1), "stay_id"].unique())
+            if present_vent_cols
+            else set()
+        )
+        candidate_df = df[df["stay_id"].isin(vent_stay_ids)] if vent_stay_ids else df
+        if "predicted_risk_xgb" in candidate_df.columns:
+            stay_id = int(candidate_df.sort_values("predicted_risk_xgb", ascending=False)["stay_id"].iloc[0])
         else:
-            stay_id = int(df["stay_id"].iloc[0])
+            stay_id = int(candidate_df["stay_id"].iloc[0])
 
     patient_df = df[df["stay_id"] == stay_id].sort_values("hour_from_intime")
     if len(patient_df) == 0:
@@ -237,6 +514,7 @@ def _build_stay_telemetry_payload(stay_id: Optional[int] = None) -> Dict[str, An
     records = patient_df.replace({np.nan: None}).to_dict(orient="records")
     first = records[0]
     latest = records[-1]
+    spec = _resolve_stay_specialty(int(stay_id), first)
     demographics = {
         "stay_id": int(stay_id),
         "subject_id": int(first["subject_id"]),
@@ -248,8 +526,17 @@ def _build_stay_telemetry_payload(stay_id: Optional[int] = None) -> Dict[str, An
         "has_pneumonia": bool(first.get("has_pneumonia", False)),
         "has_copd": bool(first.get("has_copd", False)),
         "has_sepsis": bool(first.get("has_sepsis", False)),
+        "primary_category": spec["primary_category"],
+        "disease_categories": spec["disease_categories"],
+        "diagnoses": spec["diagnoses"],
+        "diagnosis_groups": spec["diagnosis_groups"],
+        "diagnosis_status": spec["diagnosis_status"],
+        "careunit": spec["careunit"],
+        "service": spec["service"],
+        "primary_icd_title": spec["primary_icd_title"],
         "total_monitoring_hours": len(records),
     }
+    demographics["phenotype_envelope"] = infer_disease_phenotype_envelope(demographics)
     return {
         "stay_id": int(stay_id),
         "demographics": demographics,
@@ -269,30 +556,10 @@ async def get_patient_telemetry(
 @app.get("/api/patient/{stay_id}")
 async def get_patient_details(stay_id: int):
     """Returns complete longitudinal time-series for a selected patient stay."""
-    df = get_cohort_data()
-    patient_df = df[df['stay_id'] == stay_id].sort_values('hour_from_intime')
-    
-    if len(patient_df) == 0:
-        raise HTTPException(status_code=404, detail="Patient stay not found.")
-
-    records = patient_df.to_dict(orient='records')
-    demographics = {
-        "stay_id": stay_id,
-        "subject_id": int(records[0]['subject_id']),
-        "age": int(records[0]['age']),
-        "gender": str(records[0]['gender']),
-        "pbw_kg": float(records[0]['pbw_kg']),
-        "has_ards": bool(records[0].get('has_ards', False)),
-        "has_respiratory_failure": bool(records[0].get('has_respiratory_failure', False)),
-        "has_pneumonia": bool(records[0].get('has_pneumonia', False)),
-        "has_copd": bool(records[0].get('has_copd', False)),
-        "has_sepsis": bool(records[0].get('has_sepsis', False)),
-        "total_monitoring_hours": len(records)
-    }
-
+    payload = _build_stay_telemetry_payload(stay_id=stay_id)
     return {
-        "demographics": demographics,
-        "timeseries": records
+        "demographics": payload["demographics"],
+        "timeseries": payload["timeseries"],
     }
 
 @app.get("/api/diagnosis-patients")
@@ -352,6 +619,8 @@ class RecommendationRequest(BaseModel):
     has_pneumonia: bool = False
     has_sepsis: bool = False
     has_respiratory_failure: bool = False
+    primary_category: Optional[str] = None
+    disease_categories: Optional[List[str]] = None
     supervision_mode: Optional[str] = None
 
 @app.post("/api/adaptive/recommend")
@@ -380,6 +649,8 @@ async def get_recommendation(req: RecommendationRequest):
         "has_pneumonia": req.has_pneumonia,
         "has_sepsis": req.has_sepsis,
         "has_respiratory_failure": req.has_respiratory_failure or (req.is_ards_or_copd and not req.has_copd),
+        "primary_category": req.primary_category,
+        "disease_categories": req.disease_categories or [],
     }
     envelope = infer_disease_phenotype_envelope(flags)
     predictor = get_target_predictor()
@@ -461,6 +732,13 @@ async def get_recommendations_for_stay(
         pbw_kg=pbw_kg,
         predicted_risk=risk,
         is_ards_or_copd=is_ards_copd,
+        has_ards=bool(demo.get("has_ards", False)),
+        has_copd=bool(demo.get("has_copd", False)),
+        has_pneumonia=bool(demo.get("has_pneumonia", False)),
+        has_sepsis=bool(demo.get("has_sepsis", False)),
+        has_respiratory_failure=bool(demo.get("has_respiratory_failure", False)),
+        primary_category=demo.get("primary_category"),
+        disease_categories=demo.get("disease_categories"),
     )
     res = await get_recommendation(req)
     res["stay_id"] = payload["stay_id"]
@@ -515,6 +793,38 @@ async def websocket_telemetry_endpoint(
 async def get_benchmark():
     """Returns model performance metrics and ROC/PR curve points."""
     return get_benchmark_data()
+
+@app.get("/api/simulation/airflow/{stay_id}")
+def simulate_stay_airflow(
+    stay_id: int,
+    sample: int = Query(0, ge=0),
+    pattern: Literal["pressure", "constant"] = "pressure",
+    change: float = Query(0.25, ge=0, le=0.5, allow_inf_nan=False),
+):
+    """A passive mechanics experiment at a single, explicitly chosen chart time."""
+    cohort = get_cohort_data()
+    stay = cohort.loc[cohort["stay_id"] == stay_id]
+    if stay.empty:
+        raise HTTPException(status_code=404, detail="Unknown ICU stay")
+    try:
+        events = load_ventilator_events().get(stay_id, [])
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="Ventilator chart records unavailable") from exc
+    if not events:
+        raise HTTPException(status_code=422, detail="No paired tidal volume and total rate for this stay")
+    if sample >= len(events):
+        raise HTTPException(status_code=404, detail="Observation not found for this stay")
+    spec = _resolve_stay_specialty(stay_id, stay.iloc[0].to_dict())
+    try:
+        result = simulate_observation(events[sample], spec["diagnoses"], pattern, change)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result.update(
+        stay_id=stay_id, sample=sample, chart_times=[e["charttime"] for e in events],
+        diagnosis_status=spec["diagnosis_status"], diagnosis_groups=spec["diagnosis_groups"],
+    )
+    return result
+
 
 class SimulationRunRequest(BaseModel):
     scenario: str = "acute_lung_injury"

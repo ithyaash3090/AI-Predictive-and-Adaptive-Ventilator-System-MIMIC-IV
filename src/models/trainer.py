@@ -1820,80 +1820,108 @@ def train_time_to_deterioration_regressor(
 TARGET_SETTING_COLUMNS: Tuple[str, ...] = ("fio2", "peep", "tidal_volume", "respiratory_rate")
 
 
+_SPECIALTY_ENVELOPE_PRESETS: Dict[str, Dict[str, Any]] = {
+    "ARDS": {
+        "phenotype": "ARDS Protective Envelope",
+        "spo2_min": 88.0, "spo2_max": 92.0, "fio2_warn": 0.60,
+        "peep_min": 8.0, "peep_max": 20.0, "vt_kg_min": 4.0, "vt_kg_max": 6.5,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 14, "rr_max": 26, "rox_safe": 4.88, "map_min": 65,
+    },
+    "COPD": {
+        "phenotype": "COPD Permissive Envelope",
+        "spo2_min": 88.0, "spo2_max": 92.0, "fio2_warn": 0.50,
+        "peep_min": 5.0, "peep_max": 12.0, "vt_kg_min": 5.0, "vt_kg_max": 7.5,
+        "driving_pressure_limit": 14.0, "plateau_limit": 28.0,
+        "rr_min": 10, "rr_max": 20, "rox_safe": 4.88, "map_min": 65,
+    },
+    "Neurology": {
+        "phenotype": "Neuro-Protective Envelope",
+        "spo2_min": 94.0, "spo2_max": 98.0, "fio2_warn": 0.50,
+        "peep_min": 5.0, "peep_max": 10.0, "vt_kg_min": 6.0, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 12, "rr_max": 22, "rox_safe": 4.88, "map_min": 75,
+    },
+    "Oncology": {
+        "phenotype": "Oncology Thoracic-Protective Envelope",
+        "spo2_min": 90.0, "spo2_max": 95.0, "fio2_warn": 0.55,
+        "peep_min": 5.0, "peep_max": 14.0, "vt_kg_min": 4.5, "vt_kg_max": 6.5,
+        "driving_pressure_limit": 13.0, "plateau_limit": 28.0,
+        "rr_min": 12, "rr_max": 24, "rox_safe": 4.88, "map_min": 65,
+    },
+    "Cardiology": {
+        "phenotype": "Cardiac Preload-Sensitive Envelope",
+        "spo2_min": 92.0, "spo2_max": 96.0, "fio2_warn": 0.55,
+        "peep_min": 5.0, "peep_max": 10.0, "vt_kg_min": 5.5, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 28.0,
+        "rr_min": 12, "rr_max": 22, "rox_safe": 4.88, "map_min": 70,
+    },
+    "Post-Surgery": {
+        "phenotype": "Post-Operative Weaning Envelope",
+        "spo2_min": 92.0, "spo2_max": 96.0, "fio2_warn": 0.45,
+        "peep_min": 5.0, "peep_max": 10.0, "vt_kg_min": 6.0, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 28.0,
+        "rr_min": 10, "rr_max": 20, "rox_safe": 4.88, "map_min": 68,
+    },
+    "Sepsis": {
+        "phenotype": "Sepsis Metabolic-Compensated Envelope",
+        "spo2_min": 90.0, "spo2_max": 95.0, "fio2_warn": 0.55,
+        "peep_min": 6.0, "peep_max": 15.0, "vt_kg_min": 5.0, "vt_kg_max": 7.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 14, "rr_max": 28, "rox_safe": 4.88, "map_min": 68,
+    },
+    "Renal / Metabolic": {
+        "phenotype": "Renal Acid-Base Envelope",
+        "spo2_min": 92.0, "spo2_max": 96.0, "fio2_warn": 0.50,
+        "peep_min": 5.0, "peep_max": 12.0, "vt_kg_min": 5.5, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 14, "rr_max": 28, "rox_safe": 4.88, "map_min": 65,
+    },
+    "GI / Hepatic": {
+        "phenotype": "GI / Hepatic Protective Envelope",
+        "spo2_min": 92.0, "spo2_max": 96.0, "fio2_warn": 0.50,
+        "peep_min": 5.0, "peep_max": 12.0, "vt_kg_min": 5.5, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 28.0,
+        "rr_min": 12, "rr_max": 22, "rox_safe": 4.88, "map_min": 65,
+    },
+    "Pulmonology": {
+        "phenotype": "Acute Respiratory Failure Envelope",
+        "spo2_min": 90.0, "spo2_max": 95.0, "fio2_warn": 0.55,
+        "peep_min": 5.0, "peep_max": 16.0, "vt_kg_min": 4.5, "vt_kg_max": 7.5,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 12, "rr_max": 24, "rox_safe": 4.88, "map_min": 65,
+    },
+    "Standard": {
+        "phenotype": "Standard Protective Envelope",
+        "spo2_min": 92.0, "spo2_max": 96.0, "fio2_warn": 0.50,
+        "peep_min": 5.0, "peep_max": 14.0, "vt_kg_min": 5.0, "vt_kg_max": 8.0,
+        "driving_pressure_limit": 14.0, "plateau_limit": 30.0,
+        "rr_min": 12, "rr_max": 22, "rox_safe": 4.88, "map_min": 65,
+    },
+}
+
+
 def infer_disease_phenotype_envelope(patient_flags: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Compute disease-adapted physiological target envelopes rather than applying a
-    single fixed threshold across all ICU etiologies.
+    single fixed threshold across all ICU etiologies and clinical specialties.
     """
     flags = patient_flags or {}
-    has_ards = bool(flags.get("has_ards", False))
-    has_copd = bool(flags.get("has_copd", False))
-    has_pneumonia = bool(flags.get("has_pneumonia", False))
-    has_resp_fail = bool(flags.get("has_respiratory_failure", False))
+    if bool(flags.get("has_ards", False)):
+        return dict(_SPECIALTY_ENVELOPE_PRESETS["ARDS"])
+    if bool(flags.get("has_copd", False)):
+        return dict(_SPECIALTY_ENVELOPE_PRESETS["COPD"])
 
-    if has_ards:
-        return {
-            "phenotype": "ARDS Protective Envelope",
-            "spo2_min": 88.0,
-            "spo2_max": 92.0,
-            "fio2_warn": 0.60,
-            "peep_min": 8.0,
-            "peep_max": 20.0,
-            "vt_kg_min": 4.0,
-            "vt_kg_max": 6.5,
-            "driving_pressure_limit": 14.0,
-            "plateau_limit": 30.0,
-            "rr_min": 14,
-            "rr_max": 26,
-            "rox_safe": 4.88,
-        }
-    if has_copd:
-        return {
-            "phenotype": "COPD Permissive Envelope",
-            "spo2_min": 88.0,
-            "spo2_max": 92.0,
-            "fio2_warn": 0.50,
-            "peep_min": 5.0,
-            "peep_max": 12.0,
-            "vt_kg_min": 5.0,
-            "vt_kg_max": 7.5,
-            "driving_pressure_limit": 14.0,
-            "plateau_limit": 28.0,
-            "rr_min": 10,
-            "rr_max": 20,
-            "rox_safe": 4.88,
-        }
-    if has_pneumonia or has_resp_fail:
-        return {
-            "phenotype": "Acute Respiratory Failure Envelope",
-            "spo2_min": 90.0,
-            "spo2_max": 95.0,
-            "fio2_warn": 0.55,
-            "peep_min": 5.0,
-            "peep_max": 16.0,
-            "vt_kg_min": 4.5,
-            "vt_kg_max": 7.5,
-            "driving_pressure_limit": 14.0,
-            "plateau_limit": 30.0,
-            "rr_min": 12,
-            "rr_max": 24,
-            "rox_safe": 4.88,
-        }
-    return {
-        "phenotype": "Standard Protective Envelope",
-        "spo2_min": 92.0,
-        "spo2_max": 96.0,
-        "fio2_warn": 0.50,
-        "peep_min": 5.0,
-        "peep_max": 14.0,
-        "vt_kg_min": 5.0,
-        "vt_kg_max": 8.0,
-            "driving_pressure_limit": 14.0,
-        "plateau_limit": 30.0,
-        "rr_min": 12,
-        "rr_max": 22,
-        "rox_safe": 4.88,
-    }
+    primary = str(flags.get("primary_category") or "").strip()
+    if primary in _SPECIALTY_ENVELOPE_PRESETS:
+        return dict(_SPECIALTY_ENVELOPE_PRESETS[primary])
+
+    if bool(flags.get("has_pneumonia", False)) or bool(flags.get("has_respiratory_failure", False)):
+        return dict(_SPECIALTY_ENVELOPE_PRESETS["Pulmonology"])
+    if bool(flags.get("has_sepsis", False)):
+        return dict(_SPECIALTY_ENVELOPE_PRESETS["Sepsis"])
+
+    return dict(_SPECIALTY_ENVELOPE_PRESETS["Standard"])
 
 
 class PatientVentilatorTargetPredictor:

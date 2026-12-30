@@ -151,8 +151,8 @@ class TestPatientRespiratoryBreakdown(unittest.TestCase):
         resp_404 = client.get("/api/patient-diagnosis/99999999")
         self.assertEqual(resp_404.status_code, 404)
 
-    def test_dashboard_endpoints_and_ui_wiring_for_patient_breakdown(self):
-        """Verifies fallback cohort/benchmark routes, diagnosis patient list, and HTML/JS wiring."""
+    def test_dashboard_and_standalone_diagnosis_endpoints(self):
+        """Diagnosis data remains available to API clients after removing the dashboard tab."""
         client = TestClient(app)
 
         resp_diag_list = client.get("/api/diagnosis-patients")
@@ -172,15 +172,41 @@ class TestPatientRespiratoryBreakdown(unittest.TestCase):
         self.assertEqual(resp_bench.status_code, 200)
         self.assertIn("XGBoost", resp_bench.json())
 
+    def test_patient_breakdown_removed_from_dashboard(self):
         html_text = (PROJECT_ROOT / "src" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
         js_text = (PROJECT_ROOT / "src" / "web" / "static" / "dashboard.js").read_text(encoding="utf-8")
         css_text = (PROJECT_ROOT / "src" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
 
-        for token in ("tab-btn-screening", "pane-screening", "screening-subject-input", "analyzePatientById"):
-            self.assertIn(token, html_text)
-        for token in ("loadDiagnosisSubjects", "analyzePatientById", "renderPatientDiagnosisReport", "/api/patient-diagnosis/"):
-            self.assertIn(token, js_text)
-        self.assertIn(".screening-steps-grid", css_text)
+        for token in ("Patient Disease Breakdown", "tab-btn-screening", "pane-screening", "screening-subject-input"):
+            self.assertNotIn(token, html_text)
+        for token in ("loadDiagnosisSubjects", "analyzePatientById", "/api/diagnosis-patients", "/api/patient-diagnosis/"):
+            self.assertNotIn(token, js_text)
+        self.assertNotIn(".screening-", css_text)
+
+    def test_admission_diagnoses_support_overlapping_filters(self):
+        client = TestClient(app)
+        response = client.get("/api/patients")
+        self.assertEqual(response.status_code, 200)
+        patients = response.json()["patients"]
+        match = next(
+            patient for patient in patients
+            if {"Hypertension", "Lipid disorders"} <= set(patient["diagnosis_groups"])
+        )
+        for group in ("Hypertension", "Lipid disorders"):
+            filtered = client.get("/api/patients", params={"category": f"diagnosis:{group}"})
+            self.assertEqual(filtered.status_code, 200)
+            matches = filtered.json()["patients"]
+            self.assertIn(match["stay_id"], {row["stay_id"] for row in matches})
+            self.assertTrue(all(group in row["diagnosis_groups"] for row in matches))
+
+        detail = client.get(f"/api/patient/{match['stay_id']}")
+        self.assertEqual(detail.status_code, 200)
+        profile = detail.json()["demographics"]
+        self.assertEqual(profile["diagnosis_status"], "recorded")
+        self.assertEqual(profile["diagnosis_groups"], match["diagnosis_groups"])
+        self.assertEqual(set(profile["diagnosis_groups"]), {d["group"] for d in profile["diagnoses"]})
+        codes = [(d["icd_version"], d["icd_code"]) for d in profile["diagnoses"]]
+        self.assertEqual(len(set(codes)), len(codes))
 
 
 if __name__ == "__main__":

@@ -1,35 +1,40 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI-Powered Adaptive & Predictive Ventilation Support System | MIMIC-IV Clinical Station</title>
   <meta name="description" content="AI-Powered Adaptive and Predictive Ventilation Support System for ICU Patients using MIMIC-IV dataset with closed-loop bounded safety controls.">
   
+  <script>
+    // Restore the station appearance before the stylesheet paints.
+    try {
+      if (localStorage.getItem("icu-monitor-theme") === "light") {
+        document.documentElement.dataset.theme = "light";
+      }
+    } catch { /* Storage is optional. */ }
+  </script>
+
   <!-- Modern Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- Chart.js for Telemetry & Curves -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=station-8">
 </head>
 <body>
 
   <!-- Top Navigation & Station Status Bar -->
   <header class="header-bar">
     <div class="brand-section">
-      <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff;">
-          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-        </svg>
-      </div>
-      <div>
-        <h1 class="brand-title">ICU VENTILATION MONITOR</h1>
-        <div class="brand-subtitle">MIMIC-IV Clinical Telemetry &amp; Bounded Control</div>
-      </div>
+      <svg class="brand-icon" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 3v10m-7 7 7-7 7 7M13 9C8 10 3 21 3 28c0 3 2 4 5 3l5-2q2-1 2-4v-3M23 9c5 1 10 12 10 19 0 3-2 4-5 3l-5-2q-2-1-2-4v-3"/>
+      </svg>
+      <h1 class="brand-title" aria-label="ICU VENTILATION MONITOR">ICU Ventilation Monitor</h1>
+      <span class="brand-subtitle">MIMIC-IV</span>
     </div>
 
     <!-- Main Navigation Tabs -->
@@ -37,10 +42,6 @@
       <button class="nav-tab-btn active" id="tab-btn-monitor" onclick="switchTab('monitor')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         ICU Patient Monitor
-      </button>
-      <button class="nav-tab-btn" id="tab-btn-benchmark" onclick="switchTab('benchmark')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        Model Benchmarks
       </button>
       <button class="nav-tab-btn" id="tab-btn-simulator" onclick="switchTab('simulator')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -50,15 +51,15 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         Safety & Guardrails
       </button>
-      <button class="nav-tab-btn" id="tab-btn-screening" onclick="switchTab('screening')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        Patient Disease Breakdown
+      <button class="nav-tab-btn" id="tab-btn-benchmark" onclick="switchTab('benchmark')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Model Benchmarks
       </button>
     </nav>
 
     <!-- Comparative Model Selector -->
     <div class="model-selector-group" role="group" aria-label="Comparative model selector">
-      <label for="model-selector-dropdown" class="model-selector-label">MODEL</label>
+      <label for="model-selector-dropdown" class="model-selector-label">Model</label>
       <select id="model-selector-dropdown" class="model-selector-dropdown" aria-label="Select comparative prediction model" onchange="onModelSelectorChange(this.value)">
         <option value="XGBoost" selected>XGBoost</option>
         <option value="LightGBM">LightGBM</option>
@@ -69,14 +70,26 @@
 
     <!-- Station Telemetry Indicator -->
     <div class="system-status">
-      <button type="button" class="alert-sound-btn" id="btn-alert-sound-toggle" aria-pressed="false" aria-label="Toggle clinical alert sound (currently muted)" onclick="toggleAlertSound()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-        <span id="alert-sound-label">Audio: MUTED</span>
-      </button>
+      <div class="station-actions">
+        <button type="button" class="theme-toggle" id="btn-theme-toggle" aria-label="Switch to light mode" title="Switch to light mode">
+          <svg class="theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+          </svg>
+          <svg class="theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.7 14.3A9 9 0 0 1 9.7 3.3a9 9 0 1 0 11 11Z"/>
+          </svg>
+          <span>Light mode</span>
+        </button>
+        <button type="button" class="alert-sound-btn" id="btn-alert-sound-toggle" aria-pressed="false" aria-label="Toggle clinical alert sound (currently muted)" onclick="toggleAlertSound()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <span id="alert-sound-label">Audio: MUTED</span>
+        </button>
+      </div>
       <div class="pulse-indicator"></div>
       <div>
-        <div style="font-weight: 600; color: #f8fafc;">STATION ACTIVE</div>
-        <div style="font-size: 0.72rem; color: var(--text-muted);" id="live-clock">2026-10-24 11:40 UTC</div>
+        <div class="station-state">Station active</div>
+        <div id="live-clock">2026-10-24 11:40 UTC</div>
       </div>
     </div>
   </header>
@@ -91,19 +104,39 @@
       
       <!-- Bedside Patient Profile & Admission Header Bar -->
       <section class="patient-bar glass-card" id="bedside-patient-header" role="region" aria-label="Bedside Patient Profile and ICU Stay Header">
-        <div class="patient-select-wrapper">
-          <label for="patient-select" class="select-label">Active ICU Stay:</label>
-          <select id="patient-select" class="custom-select" aria-label="Select active ICU patient stay" onchange="onPatientChange(this.value)">
-            <option value="">Loading MIMIC-IV cohort...</option>
+        <div class="patient-select-wrapper patient-classification-wrapper">
+          <label for="patient-category-filter" class="select-label">Disease group</label>
+          <select id="patient-category-filter" class="custom-select" aria-label="Filter ventilated ICU stays by clinical disease classification" onchange="onPatientCategoryChange(this.value)">
+            <option value="ALL">All Ventilated Stays (Grouped High -> Low)</option>
           </select>
         </div>
 
+        <div class="patient-select-wrapper">
+          <label for="patient-select" class="select-label">Ventilated stay</label>
+          <div class="stay-field">
+            <select id="patient-select" class="custom-select" aria-label="Select active ICU patient stay" onchange="onPatientChange(this.value)">
+              <option value="">Loading ventilated cohort...</option>
+            </select>
+            <span id="stay-summary" aria-hidden="true"></span>
+          </div>
+        </div>
+
         <div class="patient-chips" id="patient-demographics-chips" role="group" aria-label="Patient demographics, Predicted Body Weight, and admission details">
-          <span class="badge badge-cyan" id="badge-patient-id" aria-label="Patient Subject ID">Subject ID: --</span>
-          <span class="badge badge-blue" id="badge-age-gender" aria-label="Patient age and sex">-- Yrs | --</span>
-          <span class="badge badge-emerald" id="badge-pbw" title="Predicted Body Weight (ARDSNet Tidal Volume Reference)" aria-label="Predicted Body Weight">PBW: 70.0 kg</span>
-          <span class="badge badge-supervised" id="badge-admission-stay" aria-label="ICU admission and stay metadata">ICU Stay: Active Cohort</span>
-          <span class="badge badge-amber" id="badge-diagnoses" aria-label="Primary admission diagnoses">Diagnoses: --</span>
+          <div class="patient-identity">
+            <span id="badge-patient-id" aria-label="Patient Subject ID">Subject ID: --</span>
+            <div class="patient-attributes">
+              <span id="badge-age-gender" aria-label="Patient age and sex">-- yrs · --</span>
+              <span id="badge-pbw" title="Predicted Body Weight (ARDSNet Tidal Volume Reference)" aria-label="Predicted Body Weight">PBW -- kg</span>
+            </div>
+          </div>
+          <div class="patient-admission">
+            <span id="badge-diagnoses" aria-label="Primary admission diagnoses">Diagnoses: --</span>
+            <span id="badge-admission-stay" aria-label="ICU admission and stay metadata">ICU Stay: --</span>
+            <details id="admission-diagnoses" hidden>
+              <summary id="admission-diagnoses-label">Recorded admission diagnoses</summary>
+              <ul id="admission-diagnoses-list"></ul>
+            </details>
+          </div>
           <span class="badge badge-crimson" id="badge-deterioration-flag" role="status" aria-live="polite" style="display: none;">Deterioration Event Documented</span>
         </div>
       </section>
@@ -111,59 +144,57 @@
       <!-- Dynamic High-Risk Visual Alarm Banner -->
       <div id="clinical-alarm-banner" class="alarm-banner alarm-hidden" role="alert" aria-live="assertive" aria-atomic="true">
         <div class="alarm-banner-content">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.3 4a2 2 0 0 1 3.4 0L22 18a2 2 0 0 1-1.7 3H3.7A2 2 0 0 1 2 18ZM12 9v5m0 3h.01"/>
+          </svg>
           <span class="badge badge-critical" id="alarm-banner-severity">CRITICAL ALARM</span>
           <span class="alarm-banner-text" id="alarm-banner-message">Monitoring physiological thresholds...</span>
         </div>
         <button type="button" class="alarm-dismiss-btn" id="btn-dismiss-alarm" aria-label="Dismiss visual alarm banner" onclick="dismissAlarmBanner()">Dismiss</button>
       </div>
 
-      <!-- Grid: Risk Gauge (Left), Realtime Vitals & Graphs (Center), Recommendation Card (Right) -->
       <div class="grid-top">
-        
-        <!-- Left Column: Predictive Risk & Explainability -->
-        <div class="glass-card">
-          <div class="card-header">
-            <h2 class="card-title">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
-              Predictive Risk Engine
-            </h2>
-            <span class="badge badge-cyan" id="risk-model-tag">XGBoost v1.0</span>
-          </div>
-
-          <div class="risk-card-content">
-            <div class="risk-circle-wrapper">
-              <svg class="risk-svg" viewBox="0 0 120 120">
-                <circle class="risk-svg-bg" cx="60" cy="60" r="50"></circle>
-                <circle id="risk-circle-prog" class="risk-svg-prog" cx="60" cy="60" r="50" stroke="#10b981" stroke-dasharray="314.15" stroke-dashoffset="250"></circle>
-              </svg>
-              <div class="risk-circle-text">
-                <span id="risk-score-display" class="risk-percent" style="color: #10b981;">20%</span>
-                <span class="risk-label">RISK</span>
-              </div>
+        <div class="glass-card risk-panel">
+          <div class="risk-overview">
+            <div class="card-header">
+              <h2 class="card-title">Deterioration risk</h2>
+              <span class="badge badge-cyan" id="risk-model-tag">XGBoost v1.0</span>
             </div>
 
-            <span id="risk-level-badge" class="badge badge-emerald" style="margin-bottom: 0.75rem;">NORMAL</span>
-
-            <div style="font-size: 0.82rem; color: var(--text-secondary); max-width: 260px;">
-              Predicted probability of respiratory deterioration in next <strong style="color: #fff;">4-6 hours</strong>.
-            </div>
-
-            <div class="lead-time-banner lead-time-normal" id="lead-time-banner" role="status" aria-live="polite" aria-label="Early warning lead-time status">
-              <div class="lead-time-meta">
-                <span class="lead-time-title">Early Warning Window</span>
-                <span id="lead-time-urgency-badge" class="badge badge-emerald lead-time-badge">STABLE WINDOW</span>
+            <div class="risk-card-content">
+              <div class="risk-circle-wrapper">
+                <svg class="risk-svg" viewBox="0 0 120 120">
+                  <circle class="risk-svg-bg" cx="60" cy="60" r="50"></circle>
+                  <circle id="risk-circle-prog" class="risk-svg-prog" cx="60" cy="60" r="50" stroke="var(--status-normal)" stroke-dasharray="314.15" stroke-dashoffset="250"></circle>
+                </svg>
+                <div class="risk-circle-text">
+                  <span id="risk-score-display" class="risk-percent" style="color: var(--status-normal);">20%</span>
+                  <span class="risk-label">RISK</span>
+                </div>
               </div>
-              <div class="lead-time-countdown-group">
-                <strong id="lead-time-countdown" class="lead-time-countdown">3h 50m</strong>
-                <span id="lead-time-subtext" class="lead-time-subtext">3.83 Hours Lead</span>
+
+              <div class="risk-description">
+                <span id="risk-level-badge" class="badge badge-emerald">NORMAL</span>
+                <p>Probability of respiratory deterioration in the next <strong>4–6 hours</strong></p>
+              </div>
+
+              <div class="lead-time-banner lead-time-normal" id="lead-time-banner" role="status" aria-live="polite" aria-label="Early warning lead-time status">
+                <div class="lead-time-meta">
+                  <span class="lead-time-title">Early warning window</span>
+                  <span id="lead-time-urgency-badge" class="badge badge-emerald lead-time-badge">STABLE WINDOW</span>
+                </div>
+                <div class="lead-time-countdown-group">
+                  <strong id="lead-time-countdown" class="lead-time-countdown">3h 50m</strong>
+                  <span id="lead-time-subtext" class="lead-time-subtext">3.83 Hours Lead</span>
+                </div>
               </div>
             </div>
           </div>
 
           <section class="clinical-drivers-panel" id="clinical-drivers-panel" role="region" aria-label="Clinical Feature Drivers Breakdown">
             <header class="clinical-drivers-header">
-              <h3 class="clinical-drivers-title">Top Clinical Risk Drivers</h3>
-              <span class="badge badge-supervised badge-sm">Feature Contribution</span>
+              <h3 class="clinical-drivers-title">Risk drivers</h3>
+              <span class="badge badge-supervised badge-sm">Relative contribution</span>
             </header>
 
             <div id="patient-risk-drivers" class="drivers-live-summary" aria-live="polite">
@@ -191,7 +222,7 @@
               </li>
               <li class="driver-row" data-driver-rank="3">
                 <span class="driver-rank">#3</span>
-                <span class="driver-feature-name">ROX Index</span>
+                <span class="driver-feature-name">ROX index</span>
                 <span class="driver-current-value">15.2</span>
                 <div class="driver-contribution-track" role="progressbar" aria-label="ROX index relative contribution" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36">
                   <div class="driver-contribution-fill driver-fill-normal" style="width: 36%;"></div>
@@ -202,15 +233,15 @@
           </section>
         </div>
 
-        <!-- Center Column: Telemetry Readings & Longitudinal Vitals Graph -->
-        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <!-- Patient readings and trajectory -->
+        <div class="telemetry-panel">
           
           <!-- Key Telemetry Tile Grid -->
           <div class="telemetry-grid" role="region" aria-label="Patient Telemetry Metrics">
             <article class="telemetry-tile state-normal" id="card-spo2" role="region" aria-label="Oxygen Saturation (SpO2) telemetry card">
               <header class="tile-header">
                 <span class="tile-label">
-                  Oxygen Sat (SpO2)
+                  SpO₂
                   <span class="clinical-tooltip-wrapper">
                     <button type="button" class="clinical-tooltip-trigger" aria-label="Explain SpO2 and SpO2/FiO2 Ratio" aria-describedby="tooltip-sf-ratio">?</button>
                     <span class="clinical-tooltip-content" id="tooltip-sf-ratio" role="tooltip">SpO2/FiO2 Ratio estimates oxygenation efficiency non-invasively. Safe bound: SpO2 92-96%, S/F &gt; 235.</span>
@@ -226,7 +257,7 @@
 
             <article class="telemetry-tile state-normal" id="card-fio2" role="region" aria-label="Current FiO2 telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Current FiO2</span>
+                <span class="tile-label">FiO₂</span>
                 <span class="badge badge-normal badge-sm" id="badge-status-fio2">SAFE</span>
               </header>
               <div class="tile-value" id="val-fio2" aria-live="polite" aria-atomic="true">0.35 <span class="tile-unit"></span></div>
@@ -237,7 +268,7 @@
 
             <article class="telemetry-tile state-normal" id="card-peep" role="region" aria-label="Set PEEP telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Set PEEP</span>
+                <span class="tile-label">PEEP</span>
                 <span class="badge badge-normal badge-sm" id="badge-status-peep">BOUNDED</span>
               </header>
               <div class="tile-value" id="val-peep" aria-live="polite" aria-atomic="true">5.0 <span class="tile-unit">cmH2O</span></div>
@@ -249,7 +280,7 @@
             <article class="telemetry-tile state-normal" id="card-dp" role="region" aria-label="Driving Pressure telemetry card">
               <header class="tile-header">
                 <span class="tile-label">
-                  Driving Pressure (&Delta;P)
+                  Driving pressure
                   <span class="clinical-tooltip-wrapper">
                     <button type="button" class="clinical-tooltip-trigger" aria-label="Explain Driving Pressure" aria-describedby="tooltip-driving-pressure">?</button>
                     <span class="clinical-tooltip-content" id="tooltip-driving-pressure" role="tooltip">Driving Pressure (Pplat - PEEP) measures cyclic lung strain. Safe bound: &lt; 14.0 cmH2O.</span>
@@ -266,7 +297,7 @@
             <article class="telemetry-tile state-normal" id="card-vt" role="region" aria-label="Tidal Volume telemetry card">
               <header class="tile-header">
                 <span class="tile-label">
-                  Tidal Volume (Vt)
+                  Tidal volume
                   <span class="clinical-tooltip-wrapper">
                     <button type="button" class="clinical-tooltip-trigger" aria-label="Explain PBW Tidal Volume" aria-describedby="tooltip-pbw-vt">?</button>
                     <span class="clinical-tooltip-content" id="tooltip-pbw-vt" role="tooltip">Tidal Volume indexed to Predicted Body Weight (mL/kg PBW) prevents volutrauma. Safe bound: 4.0-8.0 mL/kg PBW.</span>
@@ -282,19 +313,19 @@
 
             <article class="telemetry-tile state-normal" id="card-rr" role="region" aria-label="Respiratory Rate telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Respiratory Rate</span>
+                <span class="tile-label">Respiratory rate</span>
                 <span class="badge badge-normal badge-sm" id="badge-status-rr">NORMAL</span>
               </header>
               <div class="tile-value" id="val-rr" aria-live="polite" aria-atomic="true">18 <span class="tile-unit">bpm</span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Target: 12-24</span>
+                <span class="tile-target" id="target-rr">Target: 12-24</span>
               </footer>
             </article>
 
             <article class="telemetry-tile state-normal" id="card-rox" role="region" aria-label="ROX Index telemetry card">
               <header class="tile-header">
                 <span class="tile-label">
-                  ROX Index
+                  ROX index
                   <span class="clinical-tooltip-wrapper">
                     <button type="button" class="clinical-tooltip-trigger" aria-label="Explain ROX Index" aria-describedby="tooltip-rox-index">?</button>
                     <span class="clinical-tooltip-content" id="tooltip-rox-index" role="tooltip">ROX Index = (SpO2 / FiO2) / Respiratory Rate; predicts respiratory failure risk. Safe bound: &gt; 4.88.</span>
@@ -304,18 +335,18 @@
               </header>
               <div class="tile-value" id="val-rox" aria-live="polite" aria-atomic="true">15.2 <span class="tile-unit"></span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Safe: &gt; 4.88</span>
+                <span class="tile-target" id="target-rox">Safe: &gt; 4.88</span>
               </footer>
             </article>
 
             <article class="telemetry-tile state-normal" id="card-map" role="region" aria-label="Mean Arterial Pressure telemetry card">
               <header class="tile-header">
-                <span class="tile-label">Mean Art. Pressure</span>
+                <span class="tile-label"><abbr title="Mean arterial pressure">MAP</abbr></span>
                 <span class="badge badge-normal badge-sm" id="badge-status-map">ADEQUATE</span>
               </header>
               <div class="tile-value" id="val-map" aria-live="polite" aria-atomic="true">78 <span class="tile-unit">mmHg</span></div>
               <footer class="tile-footer">
-                <span class="tile-target">Target: &gt; 65</span>
+                <span class="tile-target" id="target-map">Target: &gt; 65</span>
               </footer>
             </article>
           </div>
@@ -324,35 +355,29 @@
           <div class="glass-card chart-card" role="region" aria-label="Longitudinal Oxygenation and Airway Pressure Telemetry">
             <div class="card-header">
               <h2 class="card-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-blue);"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-                Longitudinal Oxygenation & Airway Pressure Telemetry
+                Oxygenation &amp; airway pressure
               </h2>
-              <div style="font-size: 0.78rem; color: var(--text-muted);" id="monitoring-duration-tag">
-                Showing 0 to 48 Hours
-              </div>
+              <div id="monitoring-duration-tag">ICU hours 0–48</div>
             </div>
-            <div class="timeline-scrubber-bar" style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bg-primary); border: 1px solid var(--border-subtle); border-radius: 6px;">
+            <div class="canvas-wrapper" role="region" aria-label="Longitudinal telemetry graph container">
+              <canvas id="patient-timeseries-chart" role="img" aria-label="Longitudinal SpO2, FiO2, PEEP, and Driving Pressure time-series chart">Loading longitudinal patient telemetry chart...</canvas>
+            </div>
+            <div class="timeline-scrubber-bar">
               <button type="button" class="btn-secondary" style="padding: 0.28rem 0.6rem; font-size: 0.76rem;" onclick="stepPatientHour(-1)" aria-label="Previous ICU hour">Prev Hr</button>
               <button type="button" class="btn-primary" id="btn-patient-play" style="padding: 0.28rem 0.75rem; font-size: 0.76rem;" onclick="togglePatientPlayback()" aria-label="Play or pause hour-by-hour patient trajectory">Play Timeline</button>
               <button type="button" class="btn-secondary" style="padding: 0.28rem 0.6rem; font-size: 0.76rem;" onclick="stepPatientHour(1)" aria-label="Next ICU hour">Next Hr</button>
               <input type="range" id="patient-hour-scrubber" class="slider-input" min="0" max="0" value="0" style="flex: 1; min-width: 120px;" oninput="onPatientHourScrubberInput(this.value)" aria-label="Inspect specific ICU hour telemetry">
-              <span id="patient-hour-label" style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--accent-cyan); font-weight: 600;">Hr 0</span>
-            </div>
-            <div class="canvas-wrapper" role="region" aria-label="Longitudinal telemetry graph container">
-              <canvas id="patient-timeseries-chart" role="img" aria-label="Longitudinal SpO2, FiO2, PEEP, and Driving Pressure time-series chart">Loading longitudinal patient telemetry chart...</canvas>
+              <span id="patient-hour-label">Hr 0</span>
             </div>
           </div>
 
         </div>
 
-        <!-- Right Column: Adaptive Controller Recommendations & Safety Guardrails -->
+        <!-- Proposed ventilator settings -->
         <div class="glass-card recommendation-panel">
           <div class="card-header">
-            <h2 class="card-title">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-emerald);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Adaptive Recommendation
-            </h2>
-            <span class="badge badge-emerald" id="approval-req-badge">ARDSNet Bounded</span>
+            <h2 class="card-title">Adaptive recommendation</h2>
+            <span class="badge badge-emerald" id="approval-req-badge">ARDSNet bounds</span>
           </div>
 
           <!-- Settings Comparison Table -->
@@ -367,13 +392,13 @@
             </thead>
             <tbody>
               <tr>
-                <td>FiO2</td>
+                <td>FiO₂</td>
                 <td id="rec-curr-fio2">0.35</td>
                 <td id="rec-prop-fio2" style="color: var(--accent-cyan); font-weight: 700;">0.35</td>
                 <td><span id="rec-delta-fio2" class="delta-badge delta-zero">0.00</span></td>
               </tr>
               <tr>
-                <td>PEEP (cmH2O)</td>
+                <td>PEEP (cmH₂O)</td>
                 <td id="rec-curr-peep">5.0</td>
                 <td id="rec-prop-peep" style="color: var(--accent-cyan); font-weight: 700;">5.0</td>
                 <td><span id="rec-delta-peep" class="delta-badge delta-zero">0.0</span></td>
@@ -385,7 +410,7 @@
                 <td><span id="rec-delta-vt" class="delta-badge delta-zero">0</span></td>
               </tr>
               <tr>
-                <td>Resp Rate (bpm)</td>
+                <td>Rate (bpm)</td>
                 <td id="rec-curr-rr">18</td>
                 <td id="rec-prop-rr" style="color: var(--accent-cyan); font-weight: 700;">18</td>
                 <td><span id="rec-delta-rr" class="delta-badge delta-zero">0</span></td>
@@ -393,38 +418,31 @@
             </tbody>
           </table>
 
-          <!-- 7-Point Safety Guardrail Checklist -->
+          <!-- Checks for the proposed settings -->
           <div class="safety-checklist">
-            <div style="font-size: 0.76rem; font-weight: 600; color: var(--accent-emerald); margin-bottom: 0.25rem;">
-              Strict ARDSNet Safety Constraint Audit:
-            </div>
+            <h3>Safety checks</h3>
             <div class="safety-item">
               <span class="check-icon check-pass" id="chk-plateau">&check;</span>
-              <span>Plateau Pressure &le; 30 cmH2O (Barotrauma Shield)</span>
+              <span>Plateau pressure ≤ 30 cmH₂O</span>
             </div>
             <div class="safety-item">
               <span class="check-icon check-pass" id="chk-driving">&check;</span>
-              <span>Driving Pressure &Delta;P &le; 14 cmH2O (Lung Strain Bound)</span>
+              <span>Driving pressure ≤ 14 cmH₂O</span>
             </div>
             <div class="safety-item">
               <span class="check-icon check-pass" id="chk-vt">&check;</span>
-              <span>Tidal Volume between 4.0 - 8.0 mL/kg PBW</span>
+              <span>Tidal volume 4.0–8.0 mL/kg PBW</span>
             </div>
             <div class="safety-item">
               <span class="check-icon check-pass" id="chk-step">&check;</span>
-              <span>Rate of Change: &Delta;FiO2 &le; 0.10, &Delta;PEEP &le; 2.0</span>
+              <span>Step limits of 0.10 for FiO₂ and 2.0 for PEEP</span>
             </div>
-          </div>
-
-          <!-- Clinical Rationale Box -->
-          <div class="rationale-box" id="rec-rationale-box">
-            Patient physiology stable within target lung-protective window. Continuing conservative maintenance settings.
           </div>
 
           <!-- Clinician Supervision Controls -->
           <div class="override-switch-panel" id="clinician-override-switch" role="radiogroup" aria-label="Clinician supervision and override mode">
             <div class="override-switch-header">
-              <span class="override-switch-label">Supervision Mode</span>
+              <span class="override-switch-label">Supervision mode</span>
               <span id="override-mode-indicator" class="badge badge-supervised badge-sm">SUPERVISED</span>
             </div>
             <div class="override-segmented-track">
@@ -460,90 +478,94 @@
 
       </div>
 
+      <section class="glass-card recommendation-details" aria-labelledby="rationale-title">
+        <h3 id="rationale-title" class="card-title">Recommendation details</h3>
+        <div class="rationale-box" id="rec-rationale-box"></div>
+      </section>
     </section>
 
     <!-- ========================================== -->
-    <!-- TAB 2: MODEL COMPARISON & BENCHMARKS -->
-    <!-- ========================================== -->
-    <section id="pane-benchmark" class="tab-pane">
-      <div class="glass-card" style="margin-bottom: 1.5rem;">
-        <div class="card-header">
-          <h2 class="card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            MIMIC-IV Patient-Level GroupKFold Cross-Validation Benchmark
-          </h2>
-          <span class="badge badge-cyan">Gold Standard 5-Fold Patient Grouping</span>
-        </div>
-        <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
-          Models were trained and evaluated on <strong>10,099 hourly clinical records</strong> across <strong>139 ICU stays</strong> from the MIMIC-IV clinical database demo. To ensure rigorous, bias-free generalization without data leakage, folds were strictly grouped by patient ID (<code style="color: var(--accent-cyan);">subject_id</code>). The prediction objective is early detection of respiratory deterioration in a <strong>4-to-6 hour warning window</strong>.
-        </p>
-
-        <table class="benchmark-table">
-          <thead>
-            <tr>
-              <th>Architecture</th>
-              <th>AUROC</th>
-              <th>AUPRC</th>
-              <th>Sensitivity (Recall)</th>
-              <th>Specificity (Anti-Fatigue)</th>
-              <th>Precision (PPV)</th>
-              <th>F1-Score</th>
-              <th>Brier Score</th>
-            </tr>
-          </thead>
-          <tbody id="benchmark-table-body">
-            <!-- Dynamically populated from /api/benchmark -->
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Curves & Feature Importance Grid -->
-      <div class="charts-grid">
-        <div class="glass-card" role="region" aria-label="ROC and Precision-Recall Trajectories">
-          <div class="card-header">
-            <h2 class="card-title">ROC & Precision-Recall Trajectories</h2>
-            <span class="badge badge-blue">Discriminative Power</span>
-          </div>
-          <div class="canvas-wrapper" style="height: 280px;" role="region" aria-label="ROC curve graph container">
-            <canvas id="roc-chart" role="img" aria-label="Model ROC and Precision-Recall curves chart">Loading model benchmark ROC curves...</canvas>
-          </div>
-        </div>
-
-        <div class="glass-card">
-          <div class="card-header">
-            <h2 class="card-title">Top Clinical Physiological Drivers</h2>
-            <span class="badge badge-emerald">Gini Importance (XGBoost)</span>
-          </div>
-          <div class="feature-bars-container" id="feature-importance-bars">
-            <!-- Dynamically populated from /api/benchmark -->
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ========================================== -->
-    <!-- TAB 3: PHYSIOLOGICAL LUNG SIMULATOR -->
+    <!-- TAB 2: PHYSIOLOGICAL LUNG SIMULATOR -->
     <!-- ========================================== -->
     <section id="pane-simulator" class="tab-pane">
-      <div class="glass-card" style="margin-bottom: 1.5rem;">
-        <div class="card-header">
-          <h2 class="card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
-            Closed-Loop Physiological Lung Simulator Sandbox
-          </h2>
-          <span class="badge badge-emerald">2-Compartment Mechanics + Berggren Shunt Equation</span>
+      <header class="page-intro">
+        <div>
+          <h2>Patient airflow</h2>
+          <p>Three simulated breaths at one chart time. The model assumes passive breathing with no leak.</p>
         </div>
-        <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
-          This controlled research testbed simulates patient respiratory decompensation (alveolar collapse, compliance drop, intrapulmonary shunt surge). It demonstrates the critical contrast between <strong>Fixed Standard Ventilation</strong> (resulting in severe hypoxemia and elevated lung strain) versus <strong>AI-Powered Adaptive Ventilation</strong> (maintaining safe oxygenation and protecting against barotrauma).
-        </p>
-      </div>
+        <span>Research simulation only</span>
+      </header>
+
+      <section class="glass-card airflow-panel" id="airflow-panel" aria-label="Patient airflow simulation">
+        <div class="airflow-controls">
+          <label>ICU stay
+            <select class="custom-select" id="airflow-stay" aria-label="Airflow ICU stay"></select>
+          </label>
+          <label>Chart time
+            <select class="custom-select" id="airflow-time" disabled></select>
+          </label>
+          <label>Test breath
+            <select class="custom-select" id="airflow-pattern">
+              <option value="pressure">Pressure step</option>
+              <option value="constant">Constant flow</option>
+            </select>
+          </label>
+          <label>Scenario change
+            <select class="custom-select" id="airflow-change">
+              <option value="0">Baseline only</option>
+              <option value="0.1">10%</option>
+              <option value="0.25" selected>25%</option>
+              <option value="0.4">40%</option>
+            </select>
+          </label>
+        </div>
+        <p id="airflow-status" role="status" aria-live="polite">Loading charted observations…</p>
+        <div id="airflow-results" hidden>
+          <div class="airflow-layout">
+            <div class="airflow-plot">
+              <div class="card-header">
+                <select class="custom-select" id="airflow-metric" aria-label="Waveform measurement">
+                  <option value="flow_l_min">Airflow · L/min</option>
+                  <option value="pressure_above_peep">Pressure above PEEP · cmH₂O</option>
+                  <option value="volume_ml">Volume change · mL</option>
+                </select>
+                <div class="airflow-legend">
+                  <span>Baseline</span><span id="airflow-scenario-key">Scenario</span>
+                </div>
+              </div>
+              <div class="airflow-canvas">
+                <canvas id="airflow-chart" role="img" aria-label="Simulated breathing waveform"></canvas>
+              </div>
+            </div>
+            <div class="airflow-side">
+              <h3 class="card-title">Breath comparison</h3>
+              <table aria-label="Simulated breath measurements">
+                <thead><tr><th>Measure</th><th>Baseline</th><th>Scenario</th></tr></thead>
+                <tbody id="airflow-metrics"></tbody>
+              </table>
+              <p id="airflow-effects"></p>
+            </div>
+          </div>
+          <details class="airflow-details">
+            <summary>Inputs and assumptions</summary>
+            <div id="airflow-sources"></div>
+          </details>
+        </div>
+      </section>
+
+      <header class="page-intro">
+        <div>
+          <h2>Hourly scenario comparison</h2>
+          <p>Compare fixed and adaptive ventilation using a separate synthetic lung profile.</p>
+        </div>
+        <span>Two-compartment model · Berggren shunt equation</span>
+      </header>
 
       <!-- Simulation Control Sandbox Card -->
       <section id="sim-sandbox-control-card" class="glass-card sim-sandbox-card" role="region" aria-label="Lung Simulator Sandbox Control Card">
         <div class="sim-sandbox-header">
           <div class="sim-sandbox-heading">
-            <h3 class="sim-sandbox-title">Simulation Control Sandbox</h3>
-            <p class="sim-sandbox-subtitle">Select physiological lung profile, tune acute injury severity, and control trajectory playback.</p>
+            <h3 class="sim-sandbox-title">Simulation settings</h3>
           </div>
           <span id="sim-sandbox-status" class="badge badge-supervised sim-sandbox-status" role="status" aria-live="polite" aria-label="Current simulation playback state">Ready</span>
         </div>
@@ -551,7 +573,7 @@
         <div class="sim-controls-bar" role="group" aria-label="Simulation parameter and playback controls">
           <div class="slider-group sim-profile-group">
             <label for="sim-profile-select" class="slider-label-row">
-              <span>Patient Profile:</span>
+              <span>Patient profile</span>
               <strong id="sim-profile-label" class="sim-profile-value">ARDS</strong>
             </label>
             <select id="sim-profile-select" class="custom-select sim-profile-select" aria-label="Select patient physiological lung profile" onchange="const opt = this.options[this.selectedIndex]; const lbl = document.getElementById('sim-profile-label'); if (lbl && opt) { lbl.innerText = opt.dataset.short || opt.text; }">
@@ -564,7 +586,7 @@
 
           <div class="slider-group">
             <label for="slider-severity" class="slider-label-row">
-              <span>Deterioration Severity:</span>
+              <span>Severity</span>
               <strong id="sim-severity-val" style="color: var(--accent-crimson);">Acute ARDS (High)</strong>
             </label>
             <input type="range" class="slider-input" min="0.3" max="1.0" step="0.1" value="0.8" id="slider-severity" aria-label="Deterioration severity level" onchange="updateSimSeverity(this.value)">
@@ -572,7 +594,7 @@
 
           <div class="slider-group">
             <label for="slider-duration" class="slider-label-row">
-              <span>Simulation Duration:</span>
+              <span>Duration</span>
               <strong id="sim-hours-val" style="color: var(--accent-cyan);">24 Hours</strong>
             </label>
             <input type="range" class="slider-input" min="12" max="48" step="6" value="24" id="slider-duration" aria-label="Simulation duration in hours" onchange="document.getElementById('sim-hours-val').innerText = this.value + ' Hours'">
@@ -596,28 +618,28 @@
       </section>
 
       <!-- Live Step-by-Step Closed-Loop Readout -->
-      <section class="glass-card" id="sim-live-readout-panel" style="margin-bottom: 1.5rem;" role="region" aria-label="Live Step-by-Step Simulation Telemetry">
+      <section class="glass-card" id="sim-live-readout-panel" role="region" aria-label="Live Step-by-Step Simulation Telemetry">
         <div class="card-header">
-          <h2 class="card-title">Live Closed-Loop Settings &amp; Vitals (<span id="sim-live-hour" style="color: var(--accent-cyan); font-family: var(--font-mono);">Hour 0 / 24</span>)</h2>
+          <h2 class="card-title">Settings and vitals <span id="sim-live-hour">Hour 0 / 24</span></h2>
           <span class="badge badge-normal" id="sim-live-action-badge">Observing Baseline</span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem;">
-          <div style="padding: 0.75rem 1rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-critical); border-radius: 6px; background: var(--bg-primary);">
-            <div style="font-size: 0.78rem; font-weight: 700; color: #f87171; margin-bottom: 0.35rem;">FIXED STANDARD VENTILATOR (NO AUTO-ADJUST)</div>
+        <div class="sim-comparison">
+          <div>
+            <h3>Fixed ventilation</h3>
             <div id="sim-live-fixed-row" style="font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-primary);">FiO2 0.35 | PEEP 5.0 | Vt 480 | SpO2 --% | DP -- cmH2O</div>
           </div>
-          <div style="padding: 0.75rem 1rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-normal); border-radius: 6px; background: var(--bg-primary);">
-            <div style="font-size: 0.78rem; font-weight: 700; color: #34d399; margin-bottom: 0.35rem;">AI ADAPTIVE CLOSED-LOOP CONTROLLER (AUTO-ADJUSTING)</div>
+          <div>
+            <h3>Adaptive ventilation</h3>
             <div id="sim-live-adaptive-row" style="font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-primary);">FiO2 0.35 | PEEP 5.0 | Vt 480 | SpO2 --% | DP -- cmH2O</div>
           </div>
         </div>
       </section>
 
       <!-- Simulation Trajectory Chart -->
-      <div class="charts-grid" style="margin-bottom: 1.5rem;">
+      <div class="charts-grid">
         <div class="glass-card" role="region" aria-label="Oxygen Saturation Simulation Comparison">
           <div class="card-header">
-            <h2 class="card-title">Oxygen Saturation (SpO2): Fixed vs AI Adaptive</h2>
+            <h2 class="card-title">Oxygen saturation (SpO₂)</h2>
           </div>
           <div class="canvas-wrapper" style="height: 260px;" role="region" aria-label="Simulation SpO2 graph container">
             <canvas id="sim-spo2-chart" role="img" aria-label="Simulated SpO2 trajectory comparing Fixed vs AI Adaptive ventilation">Loading SpO2 simulation trajectory chart...</canvas>
@@ -626,7 +648,7 @@
 
         <div class="glass-card" role="region" aria-label="Driving Pressure Simulation Comparison">
           <div class="card-header">
-            <h2 class="card-title">Driving Pressure (&Delta;P): Lung Strain Protection</h2>
+            <h2 class="card-title">Driving pressure (ΔP)</h2>
           </div>
           <div class="canvas-wrapper" style="height: 260px;" role="region" aria-label="Simulation Driving Pressure graph container">
             <canvas id="sim-dp-chart" role="img" aria-label="Simulated Driving Pressure trajectory comparing Fixed vs AI Adaptive ventilation">Loading Driving Pressure simulation trajectory chart...</canvas>
@@ -634,85 +656,66 @@
         </div>
       </div>
 
-      <!-- Summary Outcome Cards -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
-        <div class="glass-card" style="border-left: 4px solid var(--accent-crimson);">
-          <h3 style="font-size: 0.95rem; font-weight: 700; color: #f87171; margin-bottom: 0.75rem;">
-            Fixed Standard Ventilator Arm Outcomes
-          </h3>
-          <ul style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.7; padding-left: 1.25rem;">
-            <li>Minimum SpO2: <strong id="sim-fixed-min-spo2" style="color: #f87171;">87.9%</strong> (Dangerous Hypoxemia)</li>
-            <li>Peak Driving Pressure: <strong id="sim-fixed-max-dp" style="color: #f87171;">19.6 cmH2O</strong> (&gt;14 limit)</li>
-            <li>Hours in Elevated Lung Strain: <strong id="sim-fixed-strain-hrs" style="color: #f87171;">8 Hours</strong></li>
-            <li>Clinical Consequence: High risk of Ventilator-Induced Lung Injury (VILI) and tissue hypoxia.</li>
-          </ul>
-        </div>
-
-        <div class="glass-card" style="border-left: 4px solid var(--accent-emerald);">
-          <h3 style="font-size: 0.95rem; font-weight: 700; color: #34d399; margin-bottom: 0.75rem;">
-            AI-Powered Adaptive System Arm Outcomes
-          </h3>
-          <ul style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.7; padding-left: 1.25rem;">
-            <li>Minimum SpO2: <strong id="sim-adapt-min-spo2" style="color: #34d399;">89.2%</strong> (Safe Permissive ARDS Window)</li>
-            <li>Peak Driving Pressure: <strong id="sim-adapt-max-dp" style="color: #34d399;">15.7 cmH2O</strong> (Promptly Regulated)</li>
-            <li>Hours in Hypoxemia (&lt;88%): <strong id="sim-adapt-hypox-hrs" style="color: #34d399;">0 Hours</strong> (100% Prevented)</li>
-            <li>Clinical Consequence: Bounded protective PEEP titration recruits alveoli while capping tidal volume to PBW.</li>
-          </ul>
-        </div>
+      <!-- Compare results without static verdicts that can conflict with the chosen run. -->
+      <div class="charts-grid">
+        <section class="glass-card">
+          <h3 class="card-title">Fixed ventilation outcomes</h3>
+          <dl class="outcome-list">
+            <dt>Minimum SpO₂</dt><dd id="sim-fixed-min-spo2">—</dd>
+            <dt>Peak driving pressure</dt><dd id="sim-fixed-max-dp">—</dd>
+            <dt>Time in elevated lung strain</dt><dd id="sim-fixed-strain-hrs">—</dd>
+          </dl>
+        </section>
+        <section class="glass-card">
+          <h3 class="card-title">Adaptive ventilation outcomes</h3>
+          <dl class="outcome-list">
+            <dt>Minimum SpO₂</dt><dd id="sim-adapt-min-spo2">—</dd>
+            <dt>Peak driving pressure</dt><dd id="sim-adapt-max-dp">—</dd>
+            <dt>Time in hypoxemia (SpO₂ &lt; 88%)</dt><dd id="sim-adapt-hypox-hrs">—</dd>
+          </dl>
+        </section>
       </div>
     </section>
 
     <!-- ========================================== -->
-    <!-- TAB 4: SAFETY, PROTOCOLS & GOVERNANCE -->
+    <!-- TAB 3: SAFETY, PROTOCOLS & GOVERNANCE -->
     <!-- ========================================== -->
     <section id="pane-safety" class="tab-pane">
-      <div class="glass-card" style="margin-bottom: 1.5rem;">
-        <div class="card-header">
-          <h2 class="card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-emerald);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Clinical Safety Constraints & Ethical Governance Architecture
-          </h2>
-          <span class="badge badge-emerald">ARDSNet & IEC 60601 Medical Safety Standards</span>
+      <header class="page-intro">
+        <div>
+          <h2>Safety and supervision</h2>
+          <p>Autonomous operation is restricted to research simulations.</p>
         </div>
+        <span>ARDSNet · IEC 60601</span>
+      </header>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem;">
-          <div>
-            <h3 style="font-size: 1rem; color: var(--accent-cyan); margin-bottom: 0.5rem;">1. Explicit Safety Constraints Envelope</h3>
-            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 0.75rem;">
-              The adaptive controller is strictly bounded by hard clinical limits developed from consensus ICU guidelines:
-            </p>
-            <ul style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.8; padding-left: 1.25rem;">
-              <li><strong>Tidal Volume Bound:</strong> Strictly clamped between 4.0 and 8.0 mL/kg Predicted Body Weight (PBW). Initial target 6.0 mL/kg PBW.</li>
-              <li><strong>Barotrauma Ceiling:</strong> Plateau Pressure ($P_{\text{plat}}$) never permitted to exceed 30 cmH2O.</li>
-              <li><strong>Driving Pressure Limit:</strong> Driving pressure ($\Delta P = P_{\text{plat}} - \text{PEEP}$) targeted strictly &le; 14 cmH2O.</li>
-              <li><strong>Rate-of-Change Limiters:</strong> Maximum step change per cycle: $\Delta\text{FiO}_2 \le \pm 0.10$, $\Delta\text{PEEP} \le \pm 2.0\text{ cmH}_2\text{O}$, $\Delta V_t \le \pm 50\text{ mL}$.</li>
-              <li><strong>Hyperoxia Prevention:</strong> De-escalation enforced when $\text{SpO}_2 > 96\%$ on $\text{FiO}_2 > 0.30$.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 style="font-size: 1rem; color: var(--accent-emerald); margin-bottom: 0.5rem;">2. Clinician-in-the-Loop Supervision</h3>
-            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 0.75rem;">
-              Autonomous execution is restricted by design to controlled research simulation. In clinical deployment:
-            </p>
-            <ul style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.8; padding-left: 1.25rem;">
-              <li><strong>Tiered Supervision:</strong> Low-risk micro-adjustments generate passive suggestions; significant titrations require affirmative clinician sign-off.</li>
-              <li><strong>Instant Override:</strong> Clinicians retain absolute manual override authority with single-click fallback to conventional modes.</li>
-              <li><strong>Complete Auditability:</strong> Every proposed adjustment is logged with clinical rationale, predictive risk score, and safety audit verification.</li>
-              <li><strong>Alert Fatigue Mitigation:</strong> Machine learning ensemble achieves &gt;96% specificity, eliminating unnecessary nuisance alarms.</li>
-            </ul>
-          </div>
-        </div>
+      <div class="charts-grid protocol-grid">
+        <section class="glass-card">
+          <h3 class="card-title">Controller limits</h3>
+          <dl class="protocol-list">
+            <dt>Tidal volume</dt><dd>4.0–8.0 mL/kg predicted body weight, starting at 6.0 mL/kg.</dd>
+            <dt>Plateau pressure</dt><dd>P<sub>plat</sub> ≤ 30 cmH₂O</dd>
+            <dt>Driving pressure</dt><dd>ΔP = P<sub>plat</sub> − PEEP, with a limit of 14 cmH₂O.</dd>
+            <dt>Change per cycle</dt><dd>Up to ±0.10 FiO₂, ±2.0 cmH₂O PEEP and ±50 mL tidal volume.</dd>
+            <dt>Hyperoxia</dt><dd>The controller reduces support when SpO₂ &gt; 96% and FiO₂ &gt; 0.30.</dd>
+          </dl>
+        </section>
+        <section class="glass-card">
+          <h3 class="card-title">Clinician supervision</h3>
+          <dl class="protocol-list">
+            <dt>Review</dt><dd>Small adjustments appear as suggestions. Significant changes require clinician approval.</dd>
+            <dt>Override</dt><dd>Clinicians can switch back to manual control.</dd>
+            <dt>Audit trail</dt><dd>Each proposed adjustment includes its rationale, risk score and safety checks.</dd>
+            <dt>Alerts</dt><dd>The Model Benchmarks tab reports specificity for each model.</dd>
+          </dl>
+        </section>
       </div>
 
       <!-- 7-Point Clinical Safety Verification Checklist Card -->
       <section class="glass-card safety-checklist-card" id="safety-checklist-card" role="region" aria-label="7-Point Clinical Safety Verification Checklist">
         <div class="card-header">
-          <h2 class="card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            7-Point Clinical Safety Verification Checklist
-          </h2>
-          <span class="badge badge-normal" id="safety-checklist-summary">7 Guardrails Active</span>
+          <h2 class="card-title">Safety verification checklist</h2>
+          <span class="badge badge-normal" id="safety-checklist-summary">7 checks</span>
         </div>
 
         <ol class="safety-verification-list" role="list" aria-label="Seven-point ventilator safety verification items">
@@ -777,60 +780,57 @@
     </section>
 
     <!-- ========================================== -->
-    <!-- TAB 5: PATIENT RESPIRATORY SCREENING & DISEASE BREAKDOWN -->
+    <!-- TAB 4: MODEL COMPARISON & BENCHMARKS -->
     <!-- ========================================== -->
-    <section id="pane-screening" class="tab-pane" aria-label="Patient Respiratory Screening and Disease Breakdown">
-      <div class="glass-card" style="margin-bottom: 1.5rem;">
-        <div class="card-header">
-          <h2 class="card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            Patient-ID Respiratory Screening &amp; Etiology Breakdown
-          </h2>
-          <span class="badge badge-cyan">Pure-Physiology Stage 1-3 Inference (Zero ICD Input)</span>
+    <section id="pane-benchmark" class="tab-pane">
+      <header class="page-intro">
+        <div>
+          <h2>Model performance</h2>
+          <p>Prediction of respiratory deterioration 4–6 hours ahead, evaluated on 10,099 hourly records from 139 ICU stays.</p>
         </div>
-        <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1rem;">
-          Enter any MIMIC-IV patient <code>subject_id</code> to run leave-one-patient-out screening: Step 1 detects whether a respiratory condition exists purely from clinical vitals/ABGs/ventilator parameters, Step 2 elaborates the underlying respiratory syndrome vs. held-out ICD diagnoses, and Step 3 computes acute failure risk and bounded ventilator adjustments.
-        </p>
+        <span>5-fold GroupKFold by patient</span>
+      </header>
 
-        <div class="screening-controls-row">
-          <div class="screening-input-group">
-            <label for="screening-subject-input" class="select-label">Patient Subject ID:</label>
-            <input
-              type="number"
-              id="screening-subject-input"
-              class="screening-input"
-              list="screening-subject-list"
-              placeholder="e.g. 10026255"
-              value="10026255"
-              onkeydown="if (event.key === 'Enter') analyzePatientById()"
-            />
-            <datalist id="screening-subject-list"></datalist>
-            <button class="btn-primary" id="btn-analyze-patient" onclick="analyzePatientById()">
-              Analyze Patient
-            </button>
-          </div>
-
-          <div class="screening-presets" aria-label="Verified Patient Examples">
-            <span class="select-label">Quick Samples:</span>
-            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10026255)">
-              10026255 (Lung Neoplasm + ARF)
-            </button>
-            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10014729)">
-              10014729 (Asthma)
-            </button>
-            <button type="button" class="btn-secondary btn-preset" onclick="analyzePatientById(10021938)">
-              10021938 (Non-Respiratory)
-            </button>
-          </div>
-        </div>
-
-        <div id="screening-status-banner" class="screening-status-banner" role="status" aria-live="polite">
-          Select or enter a patient Subject ID and click Analyze Patient to run pure-physiology Stage 1-3 breakdown.
-        </div>
+      <div class="glass-card benchmark-panel" role="region" aria-label="Performance by model" tabindex="0">
+        <table class="benchmark-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>AUROC</th>
+              <th>AUPRC</th>
+              <th>Sensitivity (Recall)</th>
+              <th>Specificity</th>
+              <th>Precision (PPV)</th>
+              <th>F1 score</th>
+              <th>Brier score</th>
+            </tr>
+          </thead>
+          <tbody id="benchmark-table-body">
+            <!-- Dynamically populated from /api/benchmark -->
+          </tbody>
+        </table>
       </div>
 
-      <div id="screening-results-container" class="screening-results-container">
-        <!-- Dynamically populated by dashboard.js from /api/patient-diagnosis/{subject_id} -->
+      <!-- Curves & Feature Importance Grid -->
+      <div class="charts-grid">
+        <div class="glass-card" role="region" aria-label="ROC curves">
+          <div class="card-header">
+            <h2 class="card-title">ROC curves</h2>
+          </div>
+          <div class="canvas-wrapper" style="height: 280px;" role="region" aria-label="ROC curve graph container">
+            <canvas id="roc-chart" role="img" aria-label="ROC curves by model">Loading model benchmark ROC curves...</canvas>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-header">
+            <h2 class="card-title">Feature importance</h2>
+            <span class="badge badge-emerald">XGBoost · Gini importance</span>
+          </div>
+          <div class="feature-bars-container" id="feature-importance-bars">
+            <!-- Dynamically populated from /api/benchmark -->
+          </div>
+        </div>
       </div>
     </section>
 
@@ -871,10 +871,10 @@
 
   <!-- Interactive Toast Notification -->
   <div id="toast" class="toast-notification">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-cyan);"><polyline points="20 6 9 17 4 12"/></svg>
     <span id="toast-message">Action processed successfully.</span>
   </div>
 
-  <script src="/static/dashboard.js"></script>
+  <script src="/static/dashboard.js?v=station-8"></script>
+  <script src="/static/airflow.js?v=station-9"></script>
 </body>
 </html>

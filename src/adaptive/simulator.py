@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from src.adaptive.airflow import solve_breath
 from src.adaptive.controller import (
     BoundedAdaptiveVentilatorController,
     VentilatorSettings,
@@ -49,6 +50,8 @@ class TwoCompartmentMechanics:
     plateau_pressure: float
     driving_pressure: float
     peak_insp_pressure: float
+    peak_inflow_l_min: float
+    end_expiratory_flow_l_min: float
 
     def to_dict(self) -> Dict[str, float]:
         """Serialize mechanics output to dictionary."""
@@ -59,7 +62,8 @@ def compute_two_compartment_mechanics(
     settings: VentilatorSettings,
     patient: PatientLungState,
     fast_compliance_share: float = 0.65,
-    slow_resistance_multiplier: float = 2.0,
+    slow_resistance_multiplier: float = 3.0,
+    inspiration_s: Optional[float] = None,
 ) -> TwoCompartmentMechanics:
     """
     Compute 2-compartment (parallel fast/slow alveolar unit) mechanics,
@@ -75,32 +79,27 @@ def compute_two_compartment_mechanics(
         np.clip(patient.compliance_ml_cmh2o * peep_recruitment_factor, 10.0, 100.0)
     )
 
-    c_fast = effective_compliance * fast_compliance_share
-    c_slow = effective_compliance * (1.0 - fast_compliance_share)
-    r_fast = max(1.0, float(patient.airway_resistance))
-    r_slow = max(1.0, float(patient.airway_resistance) * slow_resistance_multiplier)
-
-    # Time constants in seconds (compliance converted from mL/cmH2O to L/cmH2O)
-    tau_fast = r_fast * (c_fast / 1000.0)
-    tau_slow = r_slow * (c_slow / 1000.0)
-
-    # Expiratory window and intrinsic auto-PEEP estimate from slow compartment
-    cycle_time_s = 60.0 / max(6.0, float(settings.respiratory_rate))
-    exp_time_s = cycle_time_s * 0.67
-    incomplete_emptying = math.exp(-exp_time_s / max(0.05, tau_slow))
-
-    # Regional Vt distribution weighted by effective admittance (C / (1 + tau))
-    w_fast = c_fast / (1.0 + tau_fast)
-    w_slow = c_slow / (1.0 + tau_slow)
-    w_total = max(1e-6, w_fast + w_slow)
-    vt_fast = settings.tidal_volume_ml * (w_fast / w_total)
-    vt_slow = settings.tidal_volume_ml * (w_slow / w_total)
-
+    if settings.respiratory_rate <= 0:
+        raise ValueError("Respiratory rate must be positive")
+    # The synthetic hourly scenarios assume a 1:2 ratio unless time is specified.
+    breath = solve_breath(
+        settings.tidal_volume_ml, settings.respiratory_rate,
+        inspiration_s if inspiration_s is not None else 20 / settings.respiratory_rate,
+        effective_compliance, patient.airway_resistance,
+        pattern="pressure" if settings.mode == "PCV" else "constant",
+        fast_share=fast_compliance_share, slow_multiplier=slow_resistance_multiplier,
+    )
+    c_fast, c_slow = (c * 1000 for c in breath.compliance)
+    r_fast, r_slow = breath.resistance
+    tau_fast, tau_slow = breath.tau
+    vt_fast, vt_slow = (v * 1000 for v in breath.tidal_l)
     driving_pressure = settings.tidal_volume_ml / effective_compliance
-    auto_peep = float(np.clip(driving_pressure * incomplete_emptying * 0.5, 0.0, 8.0))
+    auto_peep = breath.auto_peep
     plateau_pressure = settings.peep + auto_peep + driving_pressure
-    insp_flow_l_s = 0.8
-    peak_insp_pressure = plateau_pressure + (insp_flow_l_s * patient.airway_resistance)
+    _, peak_flow, _ = breath.inspiration(0.0)
+    _, _, end_pressure = breath.inspiration(breath.inspiration_s)
+    peak_insp_pressure = settings.peep + float(end_pressure)
+    _, end_flow, _ = breath.expiration(breath.cycle_s - breath.inspiration_s)
 
     return TwoCompartmentMechanics(
         effective_compliance=round(effective_compliance, 2),
@@ -116,6 +115,8 @@ def compute_two_compartment_mechanics(
         plateau_pressure=round(plateau_pressure, 1),
         driving_pressure=round(driving_pressure, 1),
         peak_insp_pressure=round(peak_insp_pressure, 1),
+        peak_inflow_l_min=round(float(peak_flow) * 60, 2),
+        end_expiratory_flow_l_min=round(float(end_flow) * 60, 2),
     )
 
 
@@ -215,6 +216,8 @@ class RespiratorySimulator:
             "plateau_pressure": mech.plateau_pressure,
             "driving_pressure": mech.driving_pressure,
             "peak_insp_pressure": mech.peak_insp_pressure,
+            "peak_inflow_l_min": mech.peak_inflow_l_min,
+            "end_expiratory_flow_l_min": mech.end_expiratory_flow_l_min,
             "effective_compliance": round(mech.effective_compliance, 1),
             "auto_peep": mech.auto_peep,
             "fast_compartment_vt_ml": mech.vt_fast_ml,
